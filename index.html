@@ -83,6 +83,7 @@ dt{font-weight:600} dd{margin:0;text-align:right}
 .guia label{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--linea)}
 .guia input{flex:none;width:24px;height:24px;margin:1px 0 0;accent-color:var(--accion)}
 .guia input:checked+span{color:var(--suave)}
+.guia a{color:var(--accion);font-weight:600}
 b{font-weight:700}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .lista label{color:var(--tinta)}
@@ -152,7 +153,7 @@ textarea{width:100%;min-height:96px;padding:12px 14px;border:1.5px solid var(--l
 
 <section id="sonido" hidden>
   <h1>Sonido</h1>
-  <p>Ponte las gafas y empieza con el volumen bajo.</p>
+  <p>Conecta las gafas y empieza con el volumen bajo. Si no están conectadas, estas pruebas suenan por el iPhone.</p>
   <h2>Comprobar los altavoces</h2>
   <div class="tonos"><button class="tono" data-lado="-1">Izquierdo</button><button class="tono" data-lado="1">Derecho</button><button class="tono" data-lado="0">Los dos</button></div>
   <h2>Encontrar las gafas</h2>
@@ -182,7 +183,7 @@ textarea{width:100%;min-height:96px;padding:12px 14px;border:1.5px solid var(--l
 
 <section id="preparar" hidden>
   <h1>Preparar los atajos</h1>
-  <p>Solo salen los pasos de lo que usas en tus perfiles. Si activas algo nuevo, vuelve aquí.</p>
+  <p>Se hace una sola vez. Los atajos ya vienen montados.</p>
   <div id="guia"></div>
   <h2>Si el volumen no coincide</h2>
   <div class="fila"><label for="escala">Enviar 50 en vez de 0,5</label><input class="int" type="checkbox" role="switch" id="escala"></div>
@@ -276,38 +277,25 @@ function quitar(lista, i) {
   b.onclick = () => { e[lista].splice(i,1); if (lista === "apps") e.perfiles.forEach(p => p.no = p.no.filter(x => x !== n)); cambio(); }; return b;
 }
 
+const atajo = n => `<a href="atajos/${encodeURIComponent(n)}.shortcut">Instalar ${n}</a>`;
 function guia() {
-  const usa = f => e.perfiles.some(f), enc = usa(p => p.avisos === "encender"), mom = usa(p => p.avisos === "momento");
-  const g = [["Atajo nuevo: Configurar gafas", [
-    "Crea un atajo y llámalo exactamente <b>Configurar gafas</b>.",
-    "Añade <b>Guardar archivo</b> y elige como archivo la <b>Entrada de atajo</b>.",
-    "Desactiva <b>Preguntar dónde guardar</b>. Carpeta <b>Shortcuts</b>, ruta <b>gafas.txt</b>, y activa <b>Sobrescribir</b>.",
-    "Añade <b>Obtener diccionario de la entrada</b>, con la <b>Entrada de atajo</b>. Saca el valor <b>volumenMusica</b> y ponlo en <b>Ajustar volumen</b>.",
-    "Añade <b>Mostrar notificación</b> con el texto «Gafas configuradas».",
-    "Pulsa <b>Aplicar en las gafas</b>. Tiene que salir la notificación y cambiar el volumen."]]];
-  const o = ["Duplica el atajo actual como copia de seguridad y desactiva la automatización de la copia.",
-    "Al principio, añade <b>Obtener archivo de la carpeta</b> Shortcuts, ruta <b>gafas.txt</b>, y <b>Obtener diccionario de la entrada</b>.",
-    "Cada valor de abajo se saca de ese <b>Diccionario</b> con <b>Obtener valor del diccionario</b>. En cada <b>Leer texto</b>, activa <b>Esperar a que termine</b>.",
-    "Valor <b>volumenVoz</b>: ponlo en el primer <b>Ajustar volumen</b>."];
-  if (mom) o.push("Añade <b>Guardar archivo</b> con el texto «si», ruta <b>puestas.txt</b>, sin preguntar y sobrescribiendo. Así se sabe que las llevas.");
-  if (usa(p => p.saludo.trim())) o.push("Valor <b>saludo</b>: si tiene algún valor, <b>Leer texto</b> con él.");
-  if (usa(p => p.tiempo)) o.push("Valor <b>tiempo</b>: si es <b>si</b>, pon dentro <b>Obtener tiempo actual</b> y <b>Leer texto</b>.");
-  if (usa(p => p.agenda)) o.push("Valor <b>agenda</b>: si es <b>si</b>, pon dentro <b>Buscar eventos del calendario</b> de hoy y <b>Leer texto</b> con los títulos.");
-  if (usa(p => p.bateria)) o.push("Valor <b>bateria</b>: si es <b>si</b>, pon dentro <b>Obtener nivel de batería</b> y <b>Leer texto</b>.");
-  if (enc) o.push("Valor <b>avisos</b>: si es <b>encender</b>, pon dentro <b>Ajustar volumen</b> con <b>volumenAvisos</b> y las acciones que leen y borran <b>avisos.txt</b>.");
-  o.push("Valor <b>volumenMusica</b>: ponlo en el último <b>Ajustar volumen</b>.");
-  if (usa(p => p.musica)) o.push("Valor <b>musica</b>: si es <b>si</b>, pon dentro <b>Reproducir</b>.");
-  o.push("Apaga y enciende las gafas con el iPhone bloqueado para probarlo.");
-  g.push(["Cambiar el atajo OHO SUNSHINE", o]);
-  if ((enc || mom) && e.apps.length) {
-    const a = e.apps.map(esc).flatMap(n => [`${n}: crea su automatización de <b>Notificación</b>, sin confirmar antes de ejecutar.`,
-      `${n}: obtén el diccionario de <b>gafas.txt</b> y el valor <b>${n}</b>. Todo lo demás va dentro de «si es <b>si</b>».`]);
-    a.push("En todas: añade <b>Texto</b> con el título y el mensaje de la notificación.");
-    if (enc) a.push("En todas: valor <b>avisos</b>, si es <b>encender</b>, <b>Adjuntar a archivo de texto</b> en <b>avisos.txt</b>.");
-    if (mom) a.push("En todas: valor <b>avisos</b>, si es <b>momento</b>, obtén <b>puestas.txt</b> sin error si falta. Si tiene algún valor: <b>Ajustar volumen</b> con <b>volumenAvisos</b>, <b>Leer texto</b> y <b>Ajustar volumen</b> con <b>volumenMusica</b>.");
-    g.push(["Una automatización por app", a]);
-  }
-  g.push(["Cambiar el atajo Gafas apagadas", ["Deja <b>Pausar</b> al principio.", ...(enc ? ["Obtén <b>avisos.txt</b> sin error si falta y, si tiene algún valor, bórralo sin confirmar."] : []), ...(mom ? ["Haz lo mismo con <b>puestas.txt</b>. Sin esto, leería mensajes en alto por el iPhone."] : [])]]);
+  const usa = m => e.perfiles.some(p => p.avisos === m), g = [
+    ["1. Instalar los atajos", [
+      "Si ya tienes un atajo llamado <b>Configurar gafas</b>, bórralo antes en Atajos.",
+      ...["Configurar gafas","Gafas al conectar","Gafas al desconectar","Gafas mensaje"].map(n => atajo(n) + ". Ábrelo, toca <b>Añadir atajo</b> y deja ese mismo nombre."),
+      "Antes de usarlos, abre cada uno y mira sus acciones. Solo deben usar archivos, texto, volumen, voz, música, avisos, tiempo, calendario y batería. Si sale una dirección web, un envío, contactos o fotos, bórralo.",
+      "Vuelve aquí y pulsa <b>Aplicar en las gafas</b>. Tiene que salir «Guardado. Se aplicará al conectar las gafas»."]],
+    ["2. Conectarlos con las gafas", [
+      "En Atajos, pestaña <b>Automatización</b>, abre la que salta <b>al conectar</b> las gafas. Si no la tienes, créala: <b>Bluetooth</b>, tus gafas, <b>Ejecutar inmediatamente</b>.",
+      "Deja una sola acción: <b>Ejecutar atajo</b>, <b>Gafas al conectar</b>.",
+      "Haz lo mismo con la que salta <b>al desconectar</b>, con <b>Gafas al desconectar</b>.",
+      "Apaga y enciende las gafas. La primera vez, acepta los permisos que pida. Desde ahora, al aplicar sale «Gafas configuradas»."]]];
+  if ((usa("encender") || usa("momento")) && e.apps.length) g.push(["3. Leer los mensajes", [
+    ...e.apps.map(esc).map(n => `<b>${n}</b>: en su automatización de <b>Notificación</b>, deja dos acciones. Primero, <b>Texto</b>: «${n}» en la primera línea y, debajo, el <b>título</b> y el <b>mensaje</b>. Después, <b>Ejecutar atajo</b>, <b>Gafas mensaje</b>, con ese <b>Texto</b> como entrada.`),
+    "La primera línea tiene que ser igual que el nombre de la app en Ajustes."]]);
+  if (e.atajos.length) g.push(["Que nada suene sin las gafas", [
+    "Los cuatro atajos de arriba ya lo comprueban solos. En los que hiciste tú hay que añadir una acción al principio.",
+    ...e.atajos.map(esc).map(n => `<b>${n}</b>: pon lo primero <b>Obtener archivo de la carpeta</b>, carpeta Shortcuts, ruta <b>puestas.txt</b>, con <b>Error si no se encuentra</b> activado. Sin las gafas, se para ahí.`)]]);
   return g;
 }
 function pintarGuia() {

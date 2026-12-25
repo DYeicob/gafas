@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Crea los atajos de las gafas sin firmar. Uso: python3 generar.py CARPETA
 
-iOS solo instala atajos firmados: los firma .github/workflows/firmar.yml.
+iOS solo instala atajos firmados. Firmarlos exige un Mac con iCloud (shortcuts sign --mode anyone);
+los de esta carpeta los firmó sign.shortcuty.app.
 """
 import pathlib, plistlib, sys, uuid
 
 ENTRADA = {"Type": "ExtensionInput"}
+# iOS no dice si las gafas están conectadas: este archivo existe solo mientras lo están.
+PUESTAS = "puestas.txt"
 
 
 class Atajo:
@@ -21,10 +24,10 @@ class Atajo:
         self.pasos.append({"WFWorkflowActionIdentifier": "is.workflow.actions." + accion, "WFWorkflowActionParameters": parametros})
         return {"Type": "ActionOutput", "OutputName": salida, "OutputUUID": uid}
 
-    def si(self, ref, dentro, igual=None, si_no=None):
-        """Si `ref` es `igual` (o tiene algún valor), ejecuta `dentro`; si no, `si_no`."""
+    def si(self, ref, dentro, igual=None, si_no=None, vacio=False):
+        """Si `ref` es `igual` (o tiene algún valor, o está `vacio`), ejecuta `dentro`; si no, `si_no`."""
         grupo = str(uuid.uuid5(uuid.NAMESPACE_URL, f"gafas/{self.nombre}/si/{len(self.pasos)}")).upper()
-        condicion = {"WFCondition": 100} if igual is None else {"WFCondition": 4, "WFConditionalActionString": igual}
+        condicion = {"WFCondition": 101 if vacio else 100} if igual is None else {"WFCondition": 4, "WFConditionalActionString": igual}
         self.paso("conditional", GroupingIdentifier=grupo, WFControlFlowMode=0, WFInput={"Type": "Variable", "Variable": var(ref)}, **condicion)
         dentro()
         if si_no:
@@ -51,22 +54,42 @@ class Atajo:
     def valor(self, dicc, clave):
         return self.paso("getvalueforkey", "Valor del diccionario", WFGetDictionaryValueType="Value", WFDictionaryKey=clave, WFInput=var(dicc))
 
+    def solo_con_gafas(self, aviso=None):
+        """Termina el atajo si las gafas no están conectadas."""
+        def terminar():
+            if aviso:
+                self.avisar(aviso)
+            self.paso("exit")
+        self.si(self.leer_archivo(PUESTAS), terminar, vacio=True)
+
     def volumen(self, ref):
+        self.solo_con_gafas()
         self.paso("setvolume", WFVolumeSetting="Media", WFVolume=var(ref))
 
     def decir(self, *partes):
+        self.solo_con_gafas()
         self.paso("speaktext", WFText=texto(*partes), WFSpeakTextWait=True, WFSpeakTextLanguage="es-ES")
+
+    def decir_lineas(self, ref):
+        """Línea a línea, para callarse si las gafas se apagan a medias."""
+        grupo = str(uuid.uuid5(uuid.NAMESPACE_URL, f"gafas/{self.nombre}/repetir/{len(self.pasos)}")).upper()
+        lineas = self.paso("text.split", "Líneas", text=var(ref), WFTextSeparator="New Lines")
+        self.paso("repeat.each", GroupingIdentifier=grupo, WFControlFlowMode=0, WFInput=var(lineas))
+        linea = {"Type": "Variable", "VariableName": "Repeat Item"}
+        self.si(linea, lambda: self.decir(linea))
+        self.paso("repeat.each", GroupingIdentifier=grupo, WFControlFlowMode=2)
 
     def avisar(self, mensaje):
         self.paso("notification", WFNotificationActionTitle="Gafas", WFNotificationActionBody=mensaje, WFNotificationActionSound=False)
 
-    def ajustes(self):
-        """Lee lo que guardó la app. Sin ajustes guardados, avisa y termina."""
+    def ajustes(self, avisar=True):
+        """Lee lo que guardó la app. Sin ajustes guardados, termina."""
         archivo = self.leer_archivo("gafas.txt")
         def falta():
-            self.avisar("Abre la app de las gafas y pulsa Aplicar.")
+            if avisar:
+                self.avisar("Abre la app de las gafas y pulsa Aplicar.")
             self.paso("exit")
-        self.si(archivo, lambda: None, si_no=falta)
+        self.si(archivo, falta, vacio=True)
         return self.diccionario(self.texto(archivo))
 
     def archivo(self):
@@ -100,6 +123,7 @@ def configurar():
     def aplicar():
         recibido = a.texto(ENTRADA)
         a.guardar("gafas.txt", recibido)
+        a.solo_con_gafas("Guardado. Se aplicará al conectar las gafas.")
         a.volumen(a.valor(a.diccionario(recibido), "volumenMusica"))
         a.avisar("Gafas configuradas")
     a.si(ENTRADA, aplicar, si_no=lambda: a.avisar("Abre la app de las gafas y pulsa Aplicar."))
@@ -108,8 +132,8 @@ def configurar():
 
 def conectar():
     a = Atajo("Gafas al conectar")
+    a.guardar(PUESTAS, a.texto("si"))
     d = a.ajustes()
-    a.guardar("puestas.txt", a.texto("si"))
     a.volumen(a.valor(d, "volumenVoz"))
     saludo = a.valor(d, "saludo")
     a.si(saludo, lambda: a.decir(saludo))
@@ -122,41 +146,49 @@ def conectar():
     def mensajes():
         archivo = a.leer_archivo("avisos.txt")
         def leer():
+            mensajes = a.texto(archivo)  # Copia: al apagar las gafas se borra el archivo.
             a.volumen(a.valor(d, "volumenAvisos"))
-            a.decir("Tienes mensajes. ", archivo)
-            a.paso("file.delete", WFInput=var(archivo), WFDeleteImmediatelyDelete=True)
+            a.decir("Tienes mensajes.")
+            a.decir_lineas(mensajes)
+            a.borrar("avisos.txt")
         a.si(archivo, leer)
     a.si(a.valor(d, "avisos"), mensajes, "encender")
     a.volumen(a.valor(d, "volumenMusica"))
-    a.si(a.valor(d, "musica"), lambda: a.paso("pausemusic", WFPlayPauseBehavior="Play"), "si")
+    def musica():
+        a.solo_con_gafas()
+        a.paso("pausemusic", WFPlayPauseBehavior="Play")
+    a.si(a.valor(d, "musica"), musica, "si")
     return a
 
 
 def desconectar():
     a = Atajo("Gafas al desconectar")
+    a.solo_con_gafas()
+    # La marca se borra lo primero, para que lo que esté a medias se pare cuanto antes.
+    a.borrar(PUESTAS)
     a.paso("pausemusic", WFPlayPauseBehavior="Pause")
-    a.borrar("puestas.txt")
     a.borrar("avisos.txt")
     return a
 
 
 def mensaje():
-    """Recibe un texto cuya primera línea es el nombre de la app y el resto, el mensaje."""
+    """Recibe un texto cuya primera línea es el nombre de la app y el resto, el mensaje.
+
+    Sin las gafas no suena nada: como mucho, guarda el mensaje para leerlo al conectarlas.
+    """
     a = Atajo("Gafas mensaje")
     recibido = a.texto(ENTRADA)
-    d = a.ajustes()
+    d = a.ajustes(avisar=False)
     lineas = a.paso("text.split", "Líneas", text=var(recibido), WFTextSeparator="New Lines")
     app = a.paso("getitemfromlist", "App", WFInput=var(lineas), WFItemSpecifier="First Item")
     a.si(a.valor(d, texto(app)), lambda: a.paso("exit"), "no")
     modo = a.valor(d, "avisos")
-    a.si(modo, lambda: a.paso("file.append", WFInput=texto(recibido), WFFilePath="avisos.txt", WFAppendFileWriteMode="Append", WFAppendOnNewLine=True), "encender")
     def al_llegar():
-        def leer():
-            a.volumen(a.valor(d, "volumenAvisos"))
-            a.decir(recibido)
-            a.volumen(a.valor(d, "volumenMusica"))
-        a.si(a.leer_archivo("puestas.txt"), leer)
-    a.si(modo, al_llegar, "momento")
+        a.volumen(a.valor(d, "volumenAvisos"))
+        a.decir_lineas(recibido)
+        a.volumen(a.valor(d, "volumenMusica"))
+    guardar = lambda: a.paso("file.append", WFInput=texto(recibido), WFFilePath="avisos.txt", WFAppendFileWriteMode="Append", WFAppendOnNewLine=True)
+    a.si(a.leer_archivo(PUESTAS), lambda: a.si(modo, al_llegar, "momento"), si_no=lambda: a.si(modo, guardar, "encender"))
     return a
 
 
