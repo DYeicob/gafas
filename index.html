@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gafas</title>
+<meta name="description" content="Configura tus gafas de audio a través de Atajos.">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gafas">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#dfe8ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10202b" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<style>
+:root{
+  color-scheme:light dark;
+  --cielo:#dfe8ee; --claro:#f5f9fb; --tinta:#14232e; --suave:#4a5f6e; --linea:#b5c5d0;
+  --ambar:#f2a100; --accion:#1d4ed0; --sobre:#fff;
+}
+@media (prefers-color-scheme:dark){:root{
+  --cielo:#10202b; --claro:#1b303e; --tinta:#eaf2f7; --suave:#a3b8c6; --linea:#39515f;
+  --ambar:#ffb52e; --accion:#9dbaff; --sobre:#0d1a33;
+}}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--cielo);color:var(--tinta);
+  font:400 17px/1.45 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;
+  padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 190px);
+  -webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+main{max-width:34rem;margin:0 auto}
+h1{font-size:30px;line-height:1.15;font-weight:700;margin:0 0 4px;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:21px;line-height:1.25;font-weight:700;margin:32px 0 8px}
+p{margin:0 0 12px} .nota{color:var(--suave);font-size:15px}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accion);outline-offset:3px;border-radius:6px}
+
+.gafas{display:block;width:100%;margin:12px 0 8px}
+.gafas .aro{fill:none;stroke:var(--tinta);stroke-width:9;stroke-linejoin:round;stroke-linecap:round}
+.gafas .cristal{fill:var(--claro)} .gafas .nivel{fill:var(--ambar);transition:y .18s ease-out}
+.gafas text{fill:var(--tinta);text-anchor:middle;font-weight:700}
+.gafas .num{font-size:31px;font-variant-numeric:tabular-nums} .gafas .que{font-size:14px;font-weight:600}
+@media (prefers-color-scheme:dark){.gafas text{fill:#14232e}.gafas .cristal{fill:#cddbe4}}
+
+/* Lo que pasa al encenderlas es una secuencia: se configura sobre ella. */
+.pasos{list-style:none;margin:16px 0 0;padding:0}
+.pasos>li{position:relative;padding:0 0 26px 30px}
+.pasos>li::before{content:"";position:absolute;left:5px;top:6px;width:14px;height:14px;border-radius:50%;background:var(--ambar)}
+.pasos>li::after{content:"";position:absolute;left:11px;top:24px;bottom:-2px;width:2px;background:var(--linea)}
+.pasos>li:last-child::after{display:none}
+.pasos>li.no::before{background:none;border:2px solid var(--suave)}
+.fila{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:28px}
+.fila label,.fila strong{font-weight:600}
+.fila output{font-weight:700;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--accion)}
+input[type=text]{width:100%;min-height:48px;margin-top:8px;padding:10px 14px;border:1.5px solid var(--linea);border-radius:10px;background:var(--claro)}
+input[type=checkbox].int{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;margin:-2px 0;border-radius:16px;background:var(--suave);position:relative;transition:background .15s}
+input.int::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}
+input.int:checked{background:var(--accion)} input.int:checked::after{transform:translateX(20px)}
+@media (prefers-color-scheme:dark){input.int:checked::after{background:#0d1a33}}
+
+.pie{position:fixed;inset:auto 0 0;background:var(--claro);border-top:1px solid var(--linea);padding:12px 20px calc(env(safe-area-inset-bottom) + 6px)}
+.pie>*{max-width:34rem;margin-inline:auto}
+.aplicar{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:14px;background:var(--accion);color:var(--sobre);font-weight:700;text-decoration:none}
+.aplicar:active{opacity:.8}
+#estado{margin:6px auto 0;text-align:center;font-size:14px;color:var(--suave)}
+nav{display:flex;margin-top:4px}
+nav button{flex:1;min-height:48px;padding:0;border:0;background:none;color:var(--suave);font-size:14px;font-weight:600}
+nav button[aria-current=page]{color:var(--tinta);box-shadow:inset 0 3px 0 var(--ambar)}
+
+.lista{list-style:none;margin:0;padding:0}
+.lista li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--linea)}
+.lista a,.lista label{flex:1;padding:14px 0;color:var(--accion);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.quitar,.sec{min-height:44px;padding:0 12px;border:0;background:none;color:var(--suave);font-weight:600}
+form.nuevo{display:flex;gap:8px;align-items:end;margin-top:8px} form.nuevo label{flex:1;font-size:15px;color:var(--suave)}
+form.nuevo input{margin-top:4px;color:var(--tinta);font-size:17px} .sec{color:var(--accion);min-height:48px}
+dl{margin:0} dl div{display:flex;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid var(--linea)}
+dt{font-weight:600} dd{margin:0;text-align:right}
+.guia{margin:0;padding:0;list-style:none}
+.guia label{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--linea)}
+.guia input{flex:none;width:24px;height:24px;margin:1px 0 0;accent-color:var(--accion)}
+.guia input:checked+span{color:var(--suave)}
+b{font-weight:700}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.lista label{color:var(--tinta)}
+.perfiles{display:flex;gap:8px;overflow-x:auto;margin:14px -20px 0;padding:4px 20px 8px;scrollbar-width:none}
+.perfiles button,.opciones span,.tono{min-height:44px;padding:0 16px;border:1.5px solid var(--linea);border-radius:22px;background:none;font-weight:600;white-space:nowrap}
+.perfiles button[aria-pressed=true]{background:var(--tinta);border-color:var(--tinta);color:var(--cielo)}
+.opciones{display:flex;gap:6px;border:0;margin:10px 0 0;padding:0} .opciones label{flex:1}
+.opciones input{position:absolute;opacity:0} .opciones span{display:flex;align-items:center;justify-content:center;padding:0 6px;font-size:15px;border-radius:10px}
+.opciones input:checked+span{background:var(--accion);border-color:var(--accion);color:var(--sobre)}
+.opciones input:focus-visible+span{outline:3px solid var(--accion);outline-offset:3px}
+fieldset{min-width:0} legend{padding:0 0 10px;font-weight:600}
+.fila .sec{margin:-10px -12px -10px 0}
+.tonos{display:flex;gap:8px;flex-wrap:wrap} .tono[aria-pressed=true]{background:var(--ambar);border-color:var(--ambar);color:#14232e}
+.curva{display:block;width:100%;margin:12px 0} .curva path{fill:none;stroke:var(--accion);stroke-width:4;stroke-linejoin:round} .curva line{stroke:var(--linea);stroke-width:2} .curva circle{fill:var(--accion)}
+.banda{display:grid;grid-template-columns:88px 1fr;align-items:center;gap:12px;margin-bottom:8px} .banda .tono{padding:0;font-size:15px}
+textarea{width:100%;min-height:96px;padding:12px 14px;border:1.5px solid var(--linea);border-radius:10px;background:var(--claro);color:inherit;font:inherit;font-size:16px}
+.acciones{display:flex;flex-wrap:wrap;gap:4px;margin-left:-12px}
+</style>
+</head>
+<body>
+<main>
+<section id="ajustes">
+  <h1>Al encender las gafas</h1>
+  <div class="perfiles" id="perfiles" role="group" aria-label="Perfiles"></div>
+  <svg class="gafas" viewBox="0 0 350 140" role="img" aria-labelledby="desc">
+    <title id="desc"></title>
+    <defs>
+      <clipPath id="ci"><path d="M28 30h112q14 0 12 18l-5 38q-4 34-38 34H70q-34 0-39-34l-7-42q-2-14 4-14z"/></clipPath>
+      <clipPath id="cd"><path d="M322 30H210q-14 0-12 18l5 38q4 34 38 34h39q34 0 39-34l7-42q2-14-4-14z"/></clipPath>
+    </defs>
+    <g clip-path="url(#ci)"><rect class="cristal" width="175" height="140"/><rect class="nivel" id="navi" width="175" height="140"/></g>
+    <g clip-path="url(#cd)"><rect class="cristal" x="175" width="175" height="140"/><rect class="nivel" id="nmus" x="175" width="175" height="140"/></g>
+    <path class="aro" d="M28 30h112q14 0 12 18l-5 38q-4 34-38 34H70q-34 0-39-34l-7-42q-2-14 4-14z"/>
+    <path class="aro" d="M322 30H210q-14 0-12 18l5 38q4 34 38 34h39q34 0 39-34l7-42q2-14-4-14z"/>
+    <path class="aro" d="M152 50q23-16 46 0M24 34L8 28M326 34l16-6"/>
+    <text class="num" x="88" y="77" id="tavi"></text><text class="que" x="88" y="98">mensajes</text>
+    <text class="num" x="262" y="77" id="tmus"></text><text class="que" x="262" y="98">música</text>
+  </svg>
+  <ol class="pasos">
+    <li><div class="fila"><label for="volumenVoz">Volumen del saludo</label><output id="ovoz" for="volumenVoz"></output></div>
+      <input type="range" id="volumenVoz" min="10" max="100" step="5"></li>
+    <li data-si="saludo"><div class="fila"><label for="saludo">Saludo</label><button class="sec" id="oir" type="button">Escuchar</button></div>
+      <input type="text" id="saludo" maxlength="120" autocomplete="off" placeholder="Sin saludo"></li>
+    <li data-si="tiempo"><div class="fila"><label for="tiempo">Decir el tiempo que hace</label><input class="int" type="checkbox" role="switch" id="tiempo"></div></li>
+    <li data-si="agenda"><div class="fila"><label for="agenda">Decir los eventos de hoy</label><input class="int" type="checkbox" role="switch" id="agenda"></div></li>
+    <li data-si="bateria"><div class="fila"><label for="bateria">Decir la batería del iPhone</label><input class="int" type="checkbox" role="switch" id="bateria"></div></li>
+    <li data-si="avisos"><fieldset class="opciones" id="avisos"><legend>Leer los mensajes</legend>
+        <label><input type="radio" name="avisos" value="encender"><span>Al encender</span></label>
+        <label><input type="radio" name="avisos" value="momento"><span>Al llegar</span></label>
+        <label><input type="radio" name="avisos" value="no"><span>Nunca</span></label></fieldset></li>
+    <li data-si="avisos"><div class="fila"><label for="volumenAvisos">Volumen de los mensajes</label><output id="oavi" for="volumenAvisos"></output></div>
+      <input type="range" id="volumenAvisos" min="10" max="100" step="5"></li>
+    <li><div class="fila"><label for="volumenMusica">Volumen de la música</label><output id="omus" for="volumenMusica"></output></div>
+      <input type="range" id="volumenMusica" min="10" max="100" step="5">
+      <span class="nota" id="fuera"></span></li>
+    <li data-si="musica"><div class="fila"><label for="musica">Seguir con la música</label><input class="int" type="checkbox" role="switch" id="musica"></div></li>
+  </ol>
+  <h2>Apps que pueden avisar</h2>
+  <p class="nota">En este perfil. Cada app nueva necesita su automatización: está en Preparar.</p>
+  <ul class="lista" id="apps"></ul>
+  <form class="nuevo" data-lista="apps"><label>Nombre de la app<input type="text" maxlength="40" autocomplete="off" required></label><button class="sec">Añadir</button></form>
+  <h2>Este perfil</h2>
+  <label class="nota" for="nombrePerfil">Nombre</label>
+  <input type="text" id="nombrePerfil" maxlength="24" autocomplete="off">
+  <div class="acciones"><button class="sec" id="duplicar" type="button">Duplicar perfil</button><button class="quitar" id="borrar" type="button">Borrar perfil</button></div>
+</section>
+
+<section id="sonido" hidden>
+  <h1>Sonido</h1>
+  <p>Ponte las gafas y empieza con el volumen bajo.</p>
+  <h2>Comprobar los altavoces</h2>
+  <div class="tonos"><button class="tono" data-lado="-1">Izquierdo</button><button class="tono" data-lado="1">Derecho</button><button class="tono" data-lado="0">Los dos</button></div>
+  <h2>Encontrar las gafas</h2>
+  <p class="nota">Pitan mientras sigan encendidas y conectadas. No te las pongas mientras suenan.</p>
+  <button class="tono" id="buscar" aria-pressed="false">Hacerlas pitar</button>
+  <h2>Ecualizador para Spotify</h2>
+  <p class="nota">Toca cada tono. Si uno suena mucho más fuerte, baja su control; si casi no se oye, súbelo. Después copia la forma en Spotify, en Ajustes, Reproducción, Ecualizador.</p>
+  <svg class="curva" viewBox="0 0 350 120" role="img" aria-label="Forma del ecualizador"><line x1="0" x2="350" y1="60" y2="60"/><path id="curva"/><g id="puntos"></g></svg>
+  <div id="bandas"></div>
+  <p class="nota">Los 60 Hz apenas se oyen en altavoces tan pequeños, y mucha gente no oye los 15 kHz. Es normal: no los subas por eso.</p>
+</section>
+
+<section id="controles" hidden>
+  <h1>Controles</h1>
+  <h2>Abrir un atajo</h2>
+  <p class="nota">También desde las gafas: pulsa dos veces encendido y di su nombre.</p>
+  <ul class="lista" id="atajos"></ul>
+  <form class="nuevo" data-lista="atajos"><label>Nombre exacto en Atajos<input type="text" maxlength="60" autocomplete="off" required></label><button class="sec">Añadir</button></form>
+  <h2>Botón de encendido</h2>
+  <dl><div><dt>1 pulsación</dt><dd>Pausar o seguir<br>Contestar o colgar</dd></div><div><dt>2 pulsaciones</dt><dd>Siri</dd></div>
+  <div><dt>Mantener 2 segundos</dt><dd>Rechazar la llamada</dd></div><div><dt>Mantener más tiempo</dt><dd>Apagar o encender</dd></div></dl>
+  <h2>Botón de volumen</h2>
+  <dl><div><dt>1 pulsación</dt><dd>Subir</dd></div><div><dt>2 pulsaciones</dt><dd>Canción siguiente</dd></div>
+  <div><dt>3 pulsaciones</dt><dd>Cambiar de canción</dd></div><div><dt>Mantener</dt><dd>Bajar</dd></div></dl>
+  <p class="nota" style="margin-top:12px">Estos gestos vienen fijados en las gafas y no se pueden cambiar. Mientras cargan, no suenan.</p>
+</section>
+
+<section id="preparar" hidden>
+  <h1>Preparar los atajos</h1>
+  <p>Solo salen los pasos de lo que usas en tus perfiles. Si activas algo nuevo, vuelve aquí.</p>
+  <div id="guia"></div>
+  <h2>Si el volumen no coincide</h2>
+  <div class="fila"><label for="escala">Enviar 50 en vez de 0,5</label><input class="int" type="checkbox" role="switch" id="escala"></div>
+  <p class="nota">Actívalo si al aplicar el volumen se va al mínimo. Después, vuelve a aplicar.</p>
+  <h2>Pasar los ajustes a otro móvil</h2>
+  <p class="nota">Copia este texto y pégalo en la app del otro móvil. No incluye mensajes ni contactos.</p>
+  <textarea id="copia" aria-label="Todos los ajustes" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <div class="acciones"><button class="sec" id="copiar" type="button">Copiar ajustes</button><button class="sec" id="cargar" type="button">Cargar lo pegado</button></div>
+  <p class="nota" id="copiado" role="status"></p>
+</section>
+</main>
+
+<div class="pie">
+  <div id="barra"><a class="aplicar" id="aplicar">Aplicar en las gafas</a><p id="estado" role="status"></p></div>
+  <nav aria-label="Secciones">
+    <button data-ir="ajustes" aria-current="page">Ajustes</button><button data-ir="sonido">Sonido</button><button data-ir="controles">Controles</button><button data-ir="preparar">Preparar</button>
+  </nav>
+</div>
+
+<script>
+const $ = id => document.getElementById(id), $$ = q => document.querySelectorAll(q);
+const crear = (t, p = {}) => Object.assign(document.createElement(t), p);
+const esc = t => t.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const BANDAS = ["60 Hz","150 Hz","400 Hz","1 kHz","2,4 kHz","15 kHz"], HZ = [60,150,400,1000,2400,15000];
+const VOL = ["volumenVoz","volumenAvisos","volumenMusica"], SINO = ["tiempo","agenda","bateria","musica"];
+const BASE = {nombre:"Normal", volumenVoz:85, volumenAvisos:85, volumenMusica:50, saludo:"Hola", tiempo:true, agenda:false, bateria:false, avisos:"encender", musica:true, no:[]};
+const RESERVADAS = [...VOL, ...SINO, "perfil", "saludo", "avisos"];
+const INICIAL = {perfiles:[BASE,
+    {...BASE, nombre:"Calle", volumenVoz:100, volumenAvisos:100, volumenMusica:80},
+    {...BASE, nombre:"Discreto", volumenVoz:35, volumenAvisos:35, volumenMusica:30},
+    {...BASE, nombre:"Concentración", saludo:"", tiempo:false, avisos:"no", volumenMusica:40}],
+  actual:0, apps:["WhatsApp"], atajos:["Modo Claude","Modo ChatGPT"], eq:[-2,-1,0,0,0,0], escala:false, hechos:[], enviado:""};
+
+// Sirve para lo guardado y para lo pegado desde otro móvil: solo deja pasar lo que la app entiende.
+function limpiar(d) {
+  const o = d && typeof d === "object" ? d : {}, txt = (v,n,x) => typeof v === "string" ? v.slice(0,n) : x;
+  const num = (v,a,b,x) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : x;
+  const textos = (v,n,x) => Array.isArray(v) ? [...new Set(v.filter(t => typeof t === "string" && t.trim()).map(t => t.trim().slice(0,n)))].slice(0,40) : x;
+  const ps = (Array.isArray(o.perfiles) && o.perfiles.length ? o.perfiles.slice(0,20) : INICIAL.perfiles).map(q => {
+    const p = q && typeof q === "object" ? q : {}, r = {nombre:txt(p.nombre,24,"Perfil") || "Perfil", saludo:txt(p.saludo,120,BASE.saludo), no:textos(p.no,40,[])};
+    for (const k of VOL) r[k] = num(p[k],10,100,BASE[k]);
+    for (const k of SINO) r[k] = typeof p[k] === "boolean" ? p[k] : BASE[k];
+    r.avisos = ["encender","momento","no"].includes(p.avisos) ? p.avisos : BASE.avisos;
+    return r;
+  });
+  return {perfiles:ps, actual:Math.round(num(o.actual,0,ps.length-1,0)), apps:textos(o.apps,40,INICIAL.apps).filter(a => !RESERVADAS.includes(a)), atajos:textos(o.atajos,60,INICIAL.atajos),
+    eq:HZ.map((_,i) => Math.round(num(o.eq?.[i],-4,4,INICIAL.eq[i]))), escala:o.escala === true, hechos:Array.isArray(o.hechos) ? o.hechos.filter(h => typeof h === "string").slice(0,200) : [], enviado:txt(o.enviado,9999,"")};
+}
+let e; try { e = limpiar(JSON.parse(localStorage.getItem("gafas2"))); } catch { e = limpiar(null); }
+const guardar = () => { try { localStorage.setItem("gafas2", JSON.stringify(e)); } catch {} };
+const P = () => e.perfiles[e.actual];
+const enlace = (n, t) => "shortcuts://run-shortcut?name=" + encodeURIComponent(n) + (t === undefined ? "" : "&input=text&text=" + encodeURIComponent(t));
+const sino = v => v ? "si" : "no";
+function config(p = P()) {
+  const c = {perfil:p.nombre, saludo:p.saludo.trim(), avisos:p.avisos};
+  for (const k of VOL) c[k] = e.escala ? p[k] : p[k] / 100;
+  for (const k of SINO) c[k] = sino(p[k]);
+  for (const a of e.apps) c[a] = sino(!p.no.includes(a));
+  return JSON.stringify(c);
+}
+
+function pintar() {
+  const p = P();
+  $("perfiles").replaceChildren(...e.perfiles.map((q,i) => { const b = crear("button", {type:"button", textContent:q.nombre, onclick:() => { e.actual = i; cambio(); }}); b.setAttribute("aria-pressed", i === e.actual); return b; }));
+  for (const k of VOL) $(k).value = p[k];
+  for (const [i,v] of [["saludo",p.saludo],["nombrePerfil",p.nombre]]) if ($(i).value !== v) $(i).value = v;
+  for (const k of SINO) $(k).checked = p[k];
+  $("escala").checked = e.escala;
+  $$("[name=avisos]").forEach(r => r.checked = r.value === p.avisos);
+  for (const [n,t,k] of [["navi","tavi","volumenAvisos"],["nmus","tmus","volumenMusica"]]) { const y = 120 - 90 * p[k] / 100; $(n).setAttribute("y", y); $(n).style.y = y + "px"; $(t).textContent = p[k] + " %"; }
+  $("ovoz").textContent = p.volumenVoz + " %"; $("oavi").textContent = p.volumenAvisos + " %"; $("omus").textContent = p.volumenMusica + " %";
+  $("desc").textContent = `Mensajes al ${p.volumenAvisos} %, música al ${p.volumenMusica} %`;
+  $("fuera").textContent = p.volumenMusica > 50 ? "Por encima del 50 %, quien esté cerca puede oírla." : "Hasta el 50 % no se oía a un metro al probarlas en silencio.";
+  $$("[data-si]").forEach(li => { const v = p[li.dataset.si]; li.classList.toggle("no", v === "no" || !(typeof v === "string" ? v.trim() : v)); });
+  $("borrar").hidden = e.perfiles.length < 2;
+  $("apps").replaceChildren(...e.apps.map((a,i) => {
+    const li = crear("li"), id = "app" + i, l = crear("label", {htmlFor:id, textContent:a}), c = crear("input", {type:"checkbox", id, className:"int", checked:!p.no.includes(a)});
+    c.setAttribute("role","switch"); c.onchange = () => { p.no = p.no.filter(x => x !== a); if (!c.checked) p.no.push(a); cambio(); };
+    li.append(l, quitar("apps",i), c); return li;
+  }));
+  $("atajos").replaceChildren(...e.atajos.map((n,i) => { const li = crear("li"); li.append(crear("a", {textContent:n, href:enlace(n)}), quitar("atajos",i)); return li; }));
+  const c = config();
+  $("aplicar").href = enlace("Configurar gafas", c);
+  $("estado").textContent = !e.enviado ? "Primero, ve a Preparar." : e.enviado === c ? `Perfil ${p.nombre} enviado a Atajos.` : "Hay cambios sin aplicar.";
+  pintarGuia(); pintarEq();
+  if (document.activeElement !== $("copia")) $("copia").value = JSON.stringify({perfiles:e.perfiles, apps:e.apps, atajos:e.atajos, eq:e.eq, escala:e.escala});
+}
+const cambio = () => { const f = document.activeElement?.id; guardar(); pintar(); if (f && document.activeElement?.id !== f) $(f)?.focus(); };
+function quitar(lista, i) {
+  const n = e[lista][i], b = crear("button", {type:"button", className:"quitar", textContent:"Quitar"}); b.setAttribute("aria-label","Quitar " + n);
+  b.onclick = () => { e[lista].splice(i,1); if (lista === "apps") e.perfiles.forEach(p => p.no = p.no.filter(x => x !== n)); cambio(); }; return b;
+}
+
+function guia() {
+  const usa = f => e.perfiles.some(f), enc = usa(p => p.avisos === "encender"), mom = usa(p => p.avisos === "momento");
+  const g = [["Atajo nuevo: Configurar gafas", [
+    "Crea un atajo y llámalo exactamente <b>Configurar gafas</b>.",
+    "Añade <b>Guardar archivo</b> y elige como archivo la <b>Entrada de atajo</b>.",
+    "Desactiva <b>Preguntar dónde guardar</b>. Carpeta <b>Shortcuts</b>, ruta <b>gafas.txt</b>, y activa <b>Sobrescribir</b>.",
+    "Añade <b>Obtener diccionario de la entrada</b>, con la <b>Entrada de atajo</b>. Saca el valor <b>volumenMusica</b> y ponlo en <b>Ajustar volumen</b>.",
+    "Añade <b>Mostrar notificación</b> con el texto «Gafas configuradas».",
+    "Pulsa <b>Aplicar en las gafas</b>. Tiene que salir la notificación y cambiar el volumen."]]];
+  const o = ["Duplica el atajo actual como copia de seguridad y desactiva la automatización de la copia.",
+    "Al principio, añade <b>Obtener archivo de la carpeta</b> Shortcuts, ruta <b>gafas.txt</b>, y <b>Obtener diccionario de la entrada</b>.",
+    "Cada valor de abajo se saca de ese <b>Diccionario</b> con <b>Obtener valor del diccionario</b>. En cada <b>Leer texto</b>, activa <b>Esperar a que termine</b>.",
+    "Valor <b>volumenVoz</b>: ponlo en el primer <b>Ajustar volumen</b>."];
+  if (mom) o.push("Añade <b>Guardar archivo</b> con el texto «si», ruta <b>puestas.txt</b>, sin preguntar y sobrescribiendo. Así se sabe que las llevas.");
+  if (usa(p => p.saludo.trim())) o.push("Valor <b>saludo</b>: si tiene algún valor, <b>Leer texto</b> con él.");
+  if (usa(p => p.tiempo)) o.push("Valor <b>tiempo</b>: si es <b>si</b>, pon dentro <b>Obtener tiempo actual</b> y <b>Leer texto</b>.");
+  if (usa(p => p.agenda)) o.push("Valor <b>agenda</b>: si es <b>si</b>, pon dentro <b>Buscar eventos del calendario</b> de hoy y <b>Leer texto</b> con los títulos.");
+  if (usa(p => p.bateria)) o.push("Valor <b>bateria</b>: si es <b>si</b>, pon dentro <b>Obtener nivel de batería</b> y <b>Leer texto</b>.");
+  if (enc) o.push("Valor <b>avisos</b>: si es <b>encender</b>, pon dentro <b>Ajustar volumen</b> con <b>volumenAvisos</b> y las acciones que leen y borran <b>avisos.txt</b>.");
+  o.push("Valor <b>volumenMusica</b>: ponlo en el último <b>Ajustar volumen</b>.");
+  if (usa(p => p.musica)) o.push("Valor <b>musica</b>: si es <b>si</b>, pon dentro <b>Reproducir</b>.");
+  o.push("Apaga y enciende las gafas con el iPhone bloqueado para probarlo.");
+  g.push(["Cambiar el atajo OHO SUNSHINE", o]);
+  if ((enc || mom) && e.apps.length) {
+    const a = e.apps.map(esc).flatMap(n => [`${n}: crea su automatización de <b>Notificación</b>, sin confirmar antes de ejecutar.`,
+      `${n}: obtén el diccionario de <b>gafas.txt</b> y el valor <b>${n}</b>. Todo lo demás va dentro de «si es <b>si</b>».`]);
+    a.push("En todas: añade <b>Texto</b> con el título y el mensaje de la notificación.");
+    if (enc) a.push("En todas: valor <b>avisos</b>, si es <b>encender</b>, <b>Adjuntar a archivo de texto</b> en <b>avisos.txt</b>.");
+    if (mom) a.push("En todas: valor <b>avisos</b>, si es <b>momento</b>, obtén <b>puestas.txt</b> sin error si falta. Si tiene algún valor: <b>Ajustar volumen</b> con <b>volumenAvisos</b>, <b>Leer texto</b> y <b>Ajustar volumen</b> con <b>volumenMusica</b>.");
+    g.push(["Una automatización por app", a]);
+  }
+  g.push(["Cambiar el atajo Gafas apagadas", ["Deja <b>Pausar</b> al principio.", ...(enc ? ["Obtén <b>avisos.txt</b> sin error si falta y, si tiene algún valor, bórralo sin confirmar."] : []), ...(mom ? ["Haz lo mismo con <b>puestas.txt</b>. Sin esto, leería mensajes en alto por el iPhone."] : [])]]);
+  return g;
+}
+function pintarGuia() {
+  $("guia").innerHTML = guia().map(([t,ps]) => `<h2>${t}</h2><ul class="guia">` + ps.map(p => { const h = t.slice(0,12) + "|" + p; return `<li><label><input type="checkbox" data-h="${esc(h)}"${e.hechos.includes(h) ? " checked" : ""}><span>${p}</span></label></li>`; }).join("") + "</ul>").join("")
+    + `<h2>Cambiar de perfil con la voz</h2><p class="nota">Opcional. Crea un atajo por perfil, llámalo por ejemplo «Gafas ${esc(P().nombre)}», y pon <b>Texto</b> con lo copiado y <b>Ejecutar atajo</b> Configurar gafas con ese texto.</p><button class="sec" id="copiarPerfil" type="button" style="margin-left:-12px">Copiar el perfil ${esc(P().nombre)}</button>`;
+  $("copiarPerfil").onclick = ev => copiar(config(), t => ev.target.textContent = t);
+}
+$("guia").onchange = ev => { const h = ev.target.dataset.h; e.hechos = e.hechos.filter(x => x !== h); if (ev.target.checked) e.hechos.push(h); guardar(); };
+async function copiar(t, di) { try { await navigator.clipboard.writeText(t); di("Copiado."); } catch { di("No se ha podido copiar. Selecciona el texto y cópialo a mano."); } }
+
+for (const k of VOL) $(k).oninput = ev => { P()[k] = +ev.target.value; cambio(); };
+for (const k of SINO) $(k).onchange = ev => { P()[k] = ev.target.checked; cambio(); };
+$("saludo").oninput = ev => { P().saludo = ev.target.value; cambio(); };
+$("nombrePerfil").oninput = ev => { if (ev.target.value.trim()) { P().nombre = ev.target.value; cambio(); } };
+$("nombrePerfil").onblur = () => pintar();
+$("avisos").onchange = ev => { P().avisos = ev.target.value; cambio(); };
+$("escala").onchange = ev => { e.escala = ev.target.checked; cambio(); };
+$("duplicar").onclick = () => { if (e.perfiles.length >= 20) return; e.perfiles.push({...P(), no:[...P().no], nombre:(P().nombre.slice(0,18) + " copia")}); e.actual = e.perfiles.length - 1; cambio(); scrollTo(0,0); };
+$("borrar").onclick = () => { if (confirm(`¿Borrar el perfil ${P().nombre}?`)) { e.perfiles.splice(e.actual,1); e.actual = 0; cambio(); scrollTo(0,0); } };
+$("aplicar").onclick = () => { e.enviado = config(); guardar(); setTimeout(pintar); };
+$$("form[data-lista]").forEach(f => f.onsubmit = ev => { ev.preventDefault(); const i = f.querySelector("input"), n = i.value.trim(), l = f.dataset.lista;
+  if (n && !e[l].includes(n) && !(l === "apps" && RESERVADAS.includes(n))) e[l].push(n); i.value = ""; cambio(); });
+$("copiar").onclick = () => copiar($("copia").value, t => $("copiado").textContent = t);
+$("cargar").onclick = () => { let d; try { d = JSON.parse($("copia").value); if (!Array.isArray(d.perfiles)) throw 0; } catch { $("copiado").textContent = "Ese texto no son ajustes de esta app. Cópialo entero desde el otro móvil."; return; }
+  e = limpiar({...d, enviado:""}); $("copia").blur(); cambio(); $("copiado").textContent = "Ajustes cargados. Pulsa Aplicar en las gafas."; };
+$("oir").onclick = () => { const t = P().saludo.trim(); if (!t || !window.speechSynthesis) return; speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(t), {lang:"es-ES", volume:P().volumenVoz / 100})); };
+
+let audio, sonando, pitido;
+function tono(hz, seg, lado = 0, nivel = .15) {
+  audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume();
+  if (navigator.audioSession) navigator.audioSession.type = "playback"; // Que suene aunque el iPhone esté en silencio.
+  sonando?.stop(); const o = audio.createOscillator(), g = audio.createGain(), s = audio.createStereoPanner(), t = audio.currentTime;
+  o.frequency.value = hz; s.pan.value = lado; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(nivel,t+.05); g.gain.setValueAtTime(nivel,t+seg-.05); g.gain.linearRampToValueAtTime(0,t+seg);
+  o.connect(g).connect(s).connect(audio.destination); o.start(); o.stop(t+seg); sonando = o; return o;
+}
+function pararPitido() { clearInterval(pitido); pitido = 0; $("buscar").setAttribute("aria-pressed","false"); $("buscar").textContent = "Hacerlas pitar"; }
+const marcar = (b, o) => { b.setAttribute("aria-pressed","true"); o.onended = () => b.setAttribute("aria-pressed","false"); };
+$$("[data-lado]").forEach(b => b.onclick = () => { pararPitido(); marcar(b, tono(600, 1.2, +b.dataset.lado)); });
+$("buscar").onclick = () => { if (pitido) { sonando?.stop(); return pararPitido(); } const f = () => tono(2600,.25,0,.5); f(); pitido = setInterval(f,600); $("buscar").setAttribute("aria-pressed","true"); $("buscar").textContent = "Parar"; };
+$("bandas").append(...BANDAS.map((n,i) => { const d = crear("div",{className:"banda"}), b = crear("button",{type:"button",className:"tono",textContent:n}), r = crear("input",{type:"range",min:-4,max:4,step:1,id:"eq"+i});
+  r.setAttribute("aria-label", n); b.onclick = () => { pararPitido(); marcar(b, tono(HZ[i],1.5)); }; r.oninput = () => { e.eq[i] = +r.value; guardar(); pintarEq(); }; d.append(b,r); return d; }));
+function pintarEq() { const pt = e.eq.map((v,i) => [20 + i * 62, 60 - v * 12]); $("curva").setAttribute("d", "M" + pt.map(x => x.join(" ")).join("L"));
+  $("puntos").innerHTML = pt.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="7"/>`).join(""); e.eq.forEach((v,i) => $("eq"+i).value = v); }
+
+$$("[data-ir]").forEach(b => b.onclick = () => {
+  pararPitido(); sonando?.stop();
+  $$("[data-ir]").forEach(x => { const s = x === b; $(x.dataset.ir).hidden = !s; s ? x.setAttribute("aria-current","page") : x.removeAttribute("aria-current"); });
+  $("barra").hidden = ["controles","sonido"].includes(b.dataset.ir); scrollTo(0,0);
+});
+pintar();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
