@@ -24,11 +24,13 @@ class Atajo:
         self.pasos.append({"WFWorkflowActionIdentifier": "is.workflow.actions." + accion, "WFWorkflowActionParameters": parametros})
         return {"Type": "ActionOutput", "OutputName": salida, "OutputUUID": uid}
 
-    def si(self, ref, dentro, igual=None, si_no=None, vacio=False):
-        """Si `ref` es `igual` (o tiene algún valor, o está `vacio`), ejecuta `dentro`; si no, `si_no`."""
+    def si(self, ref, dentro, si_no=None, vacio=False):
+        """Si `ref` tiene algún valor (o está `vacio`), ejecuta `dentro`; si no, `si_no`.
+
+        No compara textos: iOS falla al comparar un valor sacado de un diccionario.
+        """
         grupo = str(uuid.uuid5(uuid.NAMESPACE_URL, f"gafas/{self.nombre}/si/{len(self.pasos)}")).upper()
-        condicion = {"WFCondition": 101 if vacio else 100} if igual is None else {"WFCondition": 4, "WFConditionalActionString": igual}
-        self.paso("conditional", GroupingIdentifier=grupo, WFControlFlowMode=0, WFInput={"Type": "Variable", "Variable": var(ref)}, **condicion)
+        self.paso("conditional", GroupingIdentifier=grupo, WFControlFlowMode=0, WFInput={"Type": "Variable", "Variable": var(ref)}, WFCondition=101 if vacio else 100)
         dentro()
         if si_no:
             self.paso("conditional", GroupingIdentifier=grupo, WFControlFlowMode=1)
@@ -137,27 +139,32 @@ def conectar():
     a.volumen(a.valor(d, "volumenVoz"))
     saludo = a.valor(d, "saludo")
     a.si(saludo, lambda: a.decir(saludo))
-    a.si(a.valor(d, "tiempo"), lambda: a.decir("Hoy hace ", a.paso("weather.currentconditions", "Tiempo")), "si")
-    def agenda():
-        eventos = a.paso("getupcomingevents", "Eventos", WFDateSpecifier="Today", WFGetUpcomingItemCalendar="", WFGetUpcomingItemCount=10)
-        a.si(eventos, lambda: a.decir("Hoy tienes: ", eventos))
-    a.si(a.valor(d, "agenda"), agenda, "si")
-    a.si(a.valor(d, "bateria"), lambda: a.decir("Batería del iPhone: ", a.paso("getbatterylevel", "Batería", Subject="Battery Level"), " por ciento"), "si")
     def mensajes():
         archivo = a.leer_archivo("avisos.txt")
         def leer():
-            mensajes = a.texto(archivo)  # Copia: al apagar las gafas se borra el archivo.
+            guardados = a.texto(archivo)  # Copia: al apagar las gafas se borra el archivo.
             a.volumen(a.valor(d, "volumenAvisos"))
             a.decir("Tienes mensajes.")
-            a.decir_lineas(mensajes)
+            a.decir_lineas(guardados)
             a.borrar("avisos.txt")
         a.si(archivo, leer)
-    a.si(a.valor(d, "avisos"), mensajes, "encender")
+    a.si(a.valor(d, "alEncender"), mensajes)
     a.volumen(a.valor(d, "volumenMusica"))
     def musica():
         a.solo_con_gafas()
         a.paso("pausemusic", WFPlayPauseBehavior="Play")
-    a.si(a.valor(d, "musica"), musica, "si")
+    a.si(a.valor(d, "musica"), musica)
+    # Lo que puede fallar (permisos, conexión) va al final: iOS detiene el atajo entero y la música ya está sonando.
+    def extra(*partes):
+        a.volumen(a.valor(d, "volumenVoz"))
+        a.decir(*partes)
+        a.volumen(a.valor(d, "volumenMusica"))
+    a.si(a.valor(d, "bateria"), lambda: extra("Batería del iPhone: ", a.paso("getbatterylevel", "Batería", Subject="Battery Level"), " por ciento"))
+    a.si(a.valor(d, "tiempo"), lambda: extra("Hoy hace ", a.paso("weather.currentconditions", "Tiempo")))
+    def agenda():
+        eventos = a.paso("getupcomingevents", "Eventos", WFDateSpecifier="Today", WFGetUpcomingItemCalendar="", WFGetUpcomingItemCount=10)
+        a.si(eventos, lambda: extra("Hoy tienes: ", eventos))
+    a.si(a.valor(d, "agenda"), agenda)
     return a
 
 
@@ -172,7 +179,7 @@ def desconectar():
 
 
 def mensaje():
-    """Recibe un texto cuya primera línea es el nombre de la app y el resto, el mensaje.
+    """Recibe el texto de una notificación. Si su primera línea es el nombre de una app, respeta las apagadas en el perfil.
 
     Sin las gafas no suena nada: como mucho, guarda el mensaje para leerlo al conectarlas.
     """
@@ -181,14 +188,13 @@ def mensaje():
     d = a.ajustes(avisar=False)
     lineas = a.paso("text.split", "Líneas", text=var(recibido), WFTextSeparator="New Lines")
     app = a.paso("getitemfromlist", "App", WFInput=var(lineas), WFItemSpecifier="First Item")
-    a.si(a.valor(d, texto(app)), lambda: a.paso("exit"), "no")
-    modo = a.valor(d, "avisos")
+    a.si(a.valor(d, texto("sin ", app)), lambda: a.paso("exit"))
     def al_llegar():
         a.volumen(a.valor(d, "volumenAvisos"))
         a.decir_lineas(recibido)
         a.volumen(a.valor(d, "volumenMusica"))
     guardar = lambda: a.paso("file.append", WFInput=texto(recibido), WFFilePath="avisos.txt", WFAppendFileWriteMode="Append", WFAppendOnNewLine=True)
-    a.si(a.leer_archivo(PUESTAS), lambda: a.si(modo, al_llegar, "momento"), si_no=lambda: a.si(modo, guardar, "encender"))
+    a.si(a.leer_archivo(PUESTAS), lambda: a.si(a.valor(d, "alLlegar"), al_llegar), si_no=lambda: a.si(a.valor(d, "alEncender"), guardar))
     return a
 
 

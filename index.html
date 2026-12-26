@@ -127,9 +127,6 @@ textarea{width:100%;min-height:96px;padding:12px 14px;border:1.5px solid var(--l
       <input type="range" id="volumenVoz" min="10" max="100" step="5"></li>
     <li data-si="saludo"><div class="fila"><label for="saludo">Saludo</label><button class="sec" id="oir" type="button">Escuchar</button></div>
       <input type="text" id="saludo" maxlength="120" autocomplete="off" placeholder="Sin saludo"></li>
-    <li data-si="tiempo"><div class="fila"><label for="tiempo">Decir el tiempo que hace</label><input class="int" type="checkbox" role="switch" id="tiempo"></div></li>
-    <li data-si="agenda"><div class="fila"><label for="agenda">Decir los eventos de hoy</label><input class="int" type="checkbox" role="switch" id="agenda"></div></li>
-    <li data-si="bateria"><div class="fila"><label for="bateria">Decir la batería del iPhone</label><input class="int" type="checkbox" role="switch" id="bateria"></div></li>
     <li data-si="avisos"><fieldset class="opciones" id="avisos"><legend>Leer los mensajes</legend>
         <label><input type="radio" name="avisos" value="encender"><span>Al encender</span></label>
         <label><input type="radio" name="avisos" value="momento"><span>Al llegar</span></label>
@@ -140,9 +137,12 @@ textarea{width:100%;min-height:96px;padding:12px 14px;border:1.5px solid var(--l
       <input type="range" id="volumenMusica" min="10" max="100" step="5">
       <span class="nota" id="fuera"></span></li>
     <li data-si="musica"><div class="fila"><label for="musica">Seguir con la música</label><input class="int" type="checkbox" role="switch" id="musica"></div></li>
+    <li data-si="bateria"><div class="fila"><label for="bateria">Decir la batería del iPhone</label><input class="int" type="checkbox" role="switch" id="bateria"></div></li>
+    <li data-si="tiempo"><div class="fila"><label for="tiempo">Decir el tiempo que hace</label><input class="int" type="checkbox" role="switch" id="tiempo"></div></li>
+    <li data-si="agenda"><div class="fila"><label for="agenda">Decir los eventos de hoy</label><input class="int" type="checkbox" role="switch" id="agenda"></div></li>
   </ol>
   <h2>Apps que pueden avisar</h2>
-  <p class="nota">En este perfil. Cada app nueva necesita su automatización: está en Preparar.</p>
+  <p class="nota">Las apps se eligen en la automatización de mensajes, en Preparar. Para apagar una solo en este perfil, ponla en una automatización aparte y escribe su nombre en la primera línea del Texto.</p>
   <ul class="lista" id="apps"></ul>
   <form class="nuevo" data-lista="apps"><label>Nombre de la app<input type="text" maxlength="40" autocomplete="off" required></label><button class="sec">Añadir</button></form>
   <h2>Este perfil</h2>
@@ -236,12 +236,15 @@ let e; try { e = limpiar(JSON.parse(localStorage.getItem("gafas2"))); } catch { 
 const guardar = () => { try { localStorage.setItem("gafas2", JSON.stringify(e)); } catch {} };
 const P = () => e.perfiles[e.actual];
 const enlace = (n, t) => "shortcuts://run-shortcut?name=" + encodeURIComponent(n) + (t === undefined ? "" : "&input=text&text=" + encodeURIComponent(t));
-const sino = v => v ? "si" : "no";
+// Solo lleva lo activado: iOS falla al comparar valores, así que los atajos miran si cada clave existe.
 function config(p = P()) {
-  const c = {perfil:p.nombre, saludo:p.saludo.trim(), avisos:p.avisos};
+  const c = {perfil:p.nombre}, saludo = p.saludo.trim();
   for (const k of VOL) c[k] = e.escala ? p[k] : p[k] / 100;
-  for (const k of SINO) c[k] = sino(p[k]);
-  for (const a of e.apps) c[a] = sino(!p.no.includes(a));
+  for (const k of SINO) if (p[k]) c[k] = "si";
+  if (saludo) c.saludo = saludo;
+  if (p.avisos === "encender") c.alEncender = "si";
+  if (p.avisos === "momento") c.alLlegar = "si";
+  for (const a of p.no) c["sin " + a] = "si";
   return JSON.stringify(c);
 }
 
@@ -281,18 +284,19 @@ const atajo = n => `<a href="atajos/${encodeURIComponent(n)}.shortcut">Instalar 
 function guia() {
   const usa = m => e.perfiles.some(p => p.avisos === m), g = [
     ["1. Instalar los atajos", [
-      "Si ya tienes un atajo llamado <b>Configurar gafas</b>, bórralo antes en Atajos.",
-      ...["Configurar gafas","Gafas al conectar","Gafas al desconectar","Gafas mensaje"].map(n => atajo(n) + ". Ábrelo, toca <b>Añadir atajo</b> y deja ese mismo nombre."),
-      "Antes de usarlos, abre cada uno y mira sus acciones. Solo deben usar archivos, texto, volumen, voz, música, avisos, tiempo, calendario y batería. Si sale una dirección web, un envío, contactos o fotos, bórralo.",
-      "Vuelve aquí y pulsa <b>Aplicar en las gafas</b>. Tiene que salir «Guardado. Se aplicará al conectar las gafas»."]],
-    ["2. Conectarlos con las gafas", [
-      "En Atajos, pestaña <b>Automatización</b>, abre la que salta <b>al conectar</b> las gafas. Si no la tienes, créala: <b>Bluetooth</b>, tus gafas, <b>Ejecutar inmediatamente</b>.",
-      "Deja una sola acción: <b>Ejecutar atajo</b>, <b>Gafas al conectar</b>.",
-      "Haz lo mismo con la que salta <b>al desconectar</b>, con <b>Gafas al desconectar</b>.",
-      "Apaga y enciende las gafas. La primera vez, acepta los permisos que pida. Desde ahora, al aplicar sale «Gafas configuradas»."]]];
-  if ((usa("encender") || usa("momento")) && e.apps.length) g.push(["3. Leer los mensajes", [
-    ...e.apps.map(esc).map(n => `<b>${n}</b>: en su automatización de <b>Notificación</b>, deja dos acciones. Primero, <b>Texto</b>: «${n}» en la primera línea y, debajo, el <b>título</b> y el <b>mensaje</b>. Después, <b>Ejecutar atajo</b>, <b>Gafas mensaje</b>, con ese <b>Texto</b> como entrada.`),
-    "La primera línea tiene que ser igual que el nombre de la app en Ajustes."]]);
+      ...["Configurar gafas","Gafas al conectar","Gafas al desconectar","Gafas mensaje"].map(n => atajo(n) + ". Ábrelo y toca <b>Añadir atajo</b>. Si ya lo tenías, elige <b>Reemplazar</b> o borra antes el viejo."),
+      "Abre cada uno y mira sus acciones. Solo deben usar archivos, texto, volumen, voz, música, avisos, tiempo, calendario y batería. Si sale una dirección web, un envío, contactos o fotos, bórralo.",
+      "Vuelve aquí y pulsa <b>Aplicar en las gafas</b>."]],
+    ["2. Al encender y apagar las gafas", [
+      "En Atajos, <b>Automatización</b>, apaga las que ya tuvieras de las gafas o de leer notificaciones. Si no, saltarán varias a la vez.",
+      "Toca <b>+</b>, <b>Bluetooth</b>, tus gafas, <b>Al conectar</b>. Busca <b>Ejecutar atajo</b> y elige <b>Gafas al conectar</b>.",
+      "Crea otra igual con <b>Al desconectar</b> y <b>Gafas al desconectar</b>.",
+      "Apaga y enciende las gafas. Tiene que saludar y sonar la música. Acepta los permisos que pida."]]];
+  if (usa("encender") || usa("momento")) g.push(["3. Leer los mensajes", [
+    "Hazlo cuando ya funcione la música.",
+    "En <b>Automatización</b>, toca <b>+</b>, <b>Notificación</b>, y elige las apps que quieras oír.",
+    "Añade <b>Texto</b> con la variable <b>Notificación</b>.",
+    "Añade <b>Ejecutar atajo</b>, <b>Gafas mensaje</b>, y en su flecha pon ese <b>Texto</b> como entrada."]]);
   if (e.atajos.length) g.push(["Que nada suene sin las gafas", [
     "Los cuatro atajos de arriba ya lo comprueban solos. En los que hiciste tú hay que añadir una acción al principio.",
     ...e.atajos.map(esc).map(n => `<b>${n}</b>: pon lo primero <b>Obtener archivo de la carpeta</b>, carpeta Shortcuts, ruta <b>puestas.txt</b>, con <b>Error si no se encuentra</b> activado. Sin las gafas, se para ahí.`)]]);
