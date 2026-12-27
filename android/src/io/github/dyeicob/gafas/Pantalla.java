@@ -85,7 +85,7 @@ public class Pantalla extends Activity {
             x.setTextSize(13);
             x.setPadding(0, 0, 0, 0);
             x.setBackgroundColor(0);
-            x.setOnClickListener(v -> { pestana = n; pintar(); hoja.scrollTo(0, 0); });
+            x.setOnClickListener(v -> { pestana = n; pintar(0); });
             pie.addView(x, new LinearLayout.LayoutParams(0, dp(56), 1));
         }
         todo.addView(pie);
@@ -110,8 +110,8 @@ public class Pantalla extends Activity {
         if (pitido != null) pitido.setText(Servicio.pitan() ? "Parar" : "Hacerlas pitar");
     }
 
-    private void pintar() {
-        int y = hoja.getScrollY();
+    private void pintar() { pintar(hoja.getScrollY()); }
+    private void pintar(int y) {
         volumenAhora = null;
         pitido = null;
         for (int i = 0; i < PESTANAS.length; i++) {
@@ -152,6 +152,7 @@ public class Pantalla extends Activity {
         Dibujo d = new Dibujo(this, tinta, cielo, ambar);
         d.niveles(ajustes.num("volMensajes"), ajustes.num("volMusica"));
         lista.addView(d);
+        boton(lista, "Probar ahora", () -> pedir("probar"));
         IntConsumer dibujar = v -> d.niveles(ajustes.num("volMensajes"), ajustes.num("volMusica"));
 
         escribir("Saludo", ajustes.txt("saludo"), "Sin saludo", 120, t -> ajustes.poner("saludo", t));
@@ -178,13 +179,12 @@ public class Pantalla extends Activity {
         parte("Volumen de la música", "volMusica", dibujar);
         opcion("Seguir con la música", "musica");
         aplicacion("App de música", "appMusica", "La última que sonó", new Intent(Intent.ACTION_MEDIA_BUTTON));
-        boton(lista, "Probar ahora", () -> pedir("probar"));
 
         seccion("Este perfil");
         escribir("Nombre", ajustes.txt("nombre"), "Nombre", 24, t -> { if (!t.trim().isEmpty()) ajustes.poner("nombre", t.trim()); });
-        boton(lista, "Duplicar perfil", () -> { ajustes.duplicar(); pintar(); hoja.scrollTo(0, 0); });
+        boton(lista, "Duplicar perfil", () -> { ajustes.duplicar(); pintar(0); });
         if (l.length() > 1) boton(lista, "Borrar perfil", () -> new AlertDialog.Builder(this).setMessage("¿Borrar el perfil " + ajustes.txt("nombre") + "?")
-                .setPositiveButton("Borrar", (x, y) -> { ajustes.borrar(); pintar(); }).setNegativeButton("Cancelar", null).show());
+                .setPositiveButton("Borrar", (x, y) -> { ajustes.borrar(); pintar(0); }).setNegativeButton("Cancelar", null).show());
     }
 
     private void sonido() {

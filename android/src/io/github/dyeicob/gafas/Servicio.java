@@ -34,6 +34,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.CalendarContract;
+import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -132,6 +133,8 @@ public class Servicio extends Service {
         registerReceiver(sucesos, f);
         audio.registerAudioDeviceCallback(dispositivos, hilo);
         ajustes.p.registerOnSharedPreferenceChangeListener(cambios);
+        // Android a veces suelta la lectura de mensajes al actualizar o cerrar la app.
+        if (Avisos.vivo == null && Avisos.permitido(this)) NotificationListenerService.requestRebind(Avisos.nombre(this));
     }
 
     @Override public int onStartCommand(Intent i, int flags, int id) {

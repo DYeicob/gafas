@@ -103,7 +103,10 @@ def abrir():
 
 
 def mensaje(etiqueta, quien, texto):
-    adb("shell", f"cmd notification post -S bigtext -t '{quien}' {etiqueta} '{texto}'")
+    r = adb("shell", f"su 2000 cmd notification post -S bigtext -t {quien} {etiqueta} '{texto}'")
+    time.sleep(1)
+    t = adb("shell", "dumpsys", "notification", "--noredact")
+    print("mensaje enviado:", r.strip()[:150], "|", re.findall(r"NotificationRecord\(\S+ pkg=\S+", t), "| lectura activa:", len(re.findall(r"ManagedServiceInfo.*dyeicob|Live.*\n.*dyeicob", t)))
 
 
 def foto(n):
@@ -177,6 +180,7 @@ if hay:
     comprobar("lee un mensaje al llegar", pasos(esperar("fin: ", 30, n)) == ["mensaje"], registro()[n:])
 comprobar("los mensajes no quedan en el registro", "textosecreto" not in adb("logcat", "-d", "-s", "Gafas:V"))
 
+tocar("Al encender")  # La pestaña ya abierta vuelve arriba.
 tocar("Discreto")
 time.sleep(1)
 comprobar("cambia de perfil", any("Perfil Discreto, sonido 18 dB" in x for x in registro()) and volumen()[0] == round(maximo * .15), (registro()[-3:], volumen()))
