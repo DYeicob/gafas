@@ -63,7 +63,7 @@ public class Servicio extends Service {
     private Ajustes ajustes;
     private Voz voz;
     private int metodoPuesto = -1, perfilPuesto = -1;
-    private boolean conectadas, avisadaBateria, pitando;
+    private boolean mensajes, conectadas, avisadaBateria, pitando;
     private String tiempo;
     private AudioTrack tono;
 
@@ -126,6 +126,7 @@ public class Servicio extends Service {
         ajustes = new Ajustes(this);
         audio = getSystemService(AudioManager.class);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CANAL, "Estado de las gafas", NotificationManager.IMPORTANCE_LOW));
+        mensajes = Avisos.incluido(this);
         startForeground(1, aviso());
         voz = new Voz(this);
         IntentFilter f = new IntentFilter(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
@@ -279,7 +280,7 @@ public class Servicio extends Service {
     private void leer(boolean pedido) {
         int v = ajustes.num("volMensajes");
         if (Avisos.vivo == null) {
-            if (pedido) voz.decir("falta permiso", v, () -> "Falta el permiso para leer los mensajes. Actívalo en Preparar.");
+            if (pedido && mensajes) voz.decir("falta permiso", v, () -> "Falta el permiso para leer los mensajes. Actívalo en Preparar.");
             return;
         }
         List<String> l = Avisos.vivo.pendientes(ajustes, pedido);
@@ -396,9 +397,11 @@ public class Servicio extends Service {
     }
 
     private Notification aviso() {
-        return new Notification.Builder(this, CANAL).setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
+        Notification.Builder b = new Notification.Builder(this, CANAL).setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
                 .setContentTitle("Gafas").setContentText(estado).setOngoing(true).setOnlyAlertOnce(true)
-                .addAction(boton("Bajar volumen", "menos")).addAction(boton("Leer mensajes", "leer")).addAction(boton("Otro perfil", "perfil"))
-                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Pantalla.class), PendingIntent.FLAG_IMMUTABLE)).build();
+                .addAction(boton("Bajar volumen", "menos")).addAction(boton("Otro perfil", "perfil"))
+                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Pantalla.class), PendingIntent.FLAG_IMMUTABLE));
+        if (mensajes) b.addAction(boton("Leer mensajes", "leer"));
+        return b.build();
     }
 }

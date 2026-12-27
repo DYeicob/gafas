@@ -7,18 +7,19 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.View;
 
-/** Las gafas: cada cristal se llena según el volumen de los mensajes y de la música. */
+/** Las gafas: cada cristal se llena según el volumen de lo que habla y de la música. */
 final class Dibujo extends View {
     private final Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int tinta, cristal, ambar;
-    private int mensajes, musica;
+    private final String que;
+    private int voz, musica;
 
-    Dibujo(Context c, int tinta, int cristal, int ambar) { super(c); this.tinta = tinta; this.cristal = cristal; this.ambar = ambar; }
+    Dibujo(Context c, int tinta, int cristal, int ambar, String que) { super(c); this.que = que; this.tinta = tinta; this.cristal = cristal; this.ambar = ambar; }
 
-    void niveles(int mensajes, int musica) {
-        this.mensajes = mensajes;
+    void niveles(int voz, int musica) {
+        this.voz = voz;
         this.musica = musica;
-        setContentDescription("Mensajes al " + mensajes + " %, música al " + musica + " %");
+        setContentDescription(que + " al " + voz + " %, música al " + musica + " %");
         invalidate();
     }
 
@@ -26,7 +27,7 @@ final class Dibujo extends View {
 
     @Override protected void onDraw(Canvas c) {
         c.scale(getWidth() / 350f, getWidth() / 350f);
-        lente(c, 26, mensajes, "mensajes");
+        lente(c, 26, voz, que);
         lente(c, 200, musica, "música");
         c.drawArc(new RectF(148, 38, 202, 74), 200, 140, false, q);
         c.drawLine(28, 38, 8, 30, q);

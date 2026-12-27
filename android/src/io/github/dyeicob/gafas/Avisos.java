@@ -24,6 +24,10 @@ public class Avisos extends NotificationListenerService {
     };
 
     static ComponentName nombre(Context c) { return new ComponentName(c, Avisos.class); }
+    /** Falso en la versión normal, que no lleva la lectura de mensajes en el manifiesto. */
+    static boolean incluido(Context c) {
+        try { return c.getPackageManager().getServiceInfo(nombre(c), 0) != null; } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
     static boolean permitido(Context c) {
         String l = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
         return l != null && Arrays.asList(l.split(":")).contains(nombre(c).flattenToString());

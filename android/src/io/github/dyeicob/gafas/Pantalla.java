@@ -149,11 +149,11 @@ public class Pantalla extends Activity {
         h.setHorizontalScrollBarEnabled(false);
         h.addView(f);
         lista.addView(h);
-        Dibujo d = new Dibujo(this, tinta, cielo, ambar);
-        d.niveles(ajustes.num("volMensajes"), ajustes.num("volMusica"));
+        Dibujo d = new Dibujo(this, tinta, cielo, ambar, Avisos.incluido(this) ? "mensajes" : "voz");
+        d.niveles(ajustes.num(Avisos.incluido(this) ? "volMensajes" : "volVoz"), ajustes.num("volMusica"));
         lista.addView(d);
         boton(lista, "Probar ahora", () -> pedir("probar"));
-        IntConsumer dibujar = v -> d.niveles(ajustes.num("volMensajes"), ajustes.num("volMusica"));
+        IntConsumer dibujar = v -> d.niveles(ajustes.num(Avisos.incluido(this) ? "volMensajes" : "volVoz"), ajustes.num("volMusica"));
 
         escribir("Saludo", ajustes.txt("saludo"), "Sin saludo", 120, t -> ajustes.poner("saludo", t));
         parte("Volumen de la voz", "volVoz", dibujar);
@@ -164,16 +164,7 @@ public class Pantalla extends Activity {
         opcion("Tiempo que hace", "tiempo");
         if (ajustes.si("tiempo") && ajustes.p.getString("ciudad", "").isEmpty()) nota("Falta escribir tu ciudad en Preparar.");
 
-        seccion("Mensajes");
-        String[] m = {"encender", "momento", "no"}, mt = {"Al encender las gafas", "Al llegar", "Nunca"};
-        int cual = 2;
-        for (int i = 0; i < 3; i++) if (m[i].equals(ajustes.txt("mensajes"))) cual = i;
-        elegir("Leer los mensajes", mt, cual, i -> ajustes.poner("mensajes", m[i]));
-        parte("Volumen de los mensajes", "volMensajes", dibujar);
-        opcion("Decir solo quién escribe", "soloQuien");
-        List<String> nombres = new ArrayList<>();
-        for (String a : ajustes.apps()) { String n = Avisos.app(this, a); if (!n.equals(a)) nombres.add(n); }
-        fila("Apps que se leen", nombres.isEmpty() ? "Ninguna" : String.join(", ", nombres), this::elegirApps);
+        if (Avisos.incluido(this)) mensajes(dibujar);
 
         seccion("Música");
         parte("Volumen de la música", "volMusica", dibujar);
@@ -185,6 +176,19 @@ public class Pantalla extends Activity {
         boton(lista, "Duplicar perfil", () -> { ajustes.duplicar(); pintar(0); });
         if (l.length() > 1) boton(lista, "Borrar perfil", () -> new AlertDialog.Builder(this).setMessage("¿Borrar el perfil " + ajustes.txt("nombre") + "?")
                 .setPositiveButton("Borrar", (x, y) -> { ajustes.borrar(); pintar(0); }).setNegativeButton("Cancelar", null).show());
+    }
+
+    private void mensajes(IntConsumer dibujar) {
+        seccion("Mensajes");
+        String[] m = {"encender", "momento", "no"}, mt = {"Al encender las gafas", "Al llegar", "Nunca"};
+        int cual = 2;
+        for (int i = 0; i < 3; i++) if (m[i].equals(ajustes.txt("mensajes"))) cual = i;
+        elegir("Leer los mensajes", mt, cual, i -> ajustes.poner("mensajes", m[i]));
+        parte("Volumen de los mensajes", "volMensajes", dibujar);
+        opcion("Decir solo quién escribe", "soloQuien");
+        List<String> nombres = new ArrayList<>();
+        for (String a : ajustes.apps()) { String n = Avisos.app(this, a); if (!n.equals(a)) nombres.add(n); }
+        fila("Apps que se leen", nombres.isEmpty() ? "Ninguna" : String.join(", ", nombres), this::elegirApps);
     }
 
     private void sonido() {
@@ -233,12 +237,12 @@ public class Pantalla extends Activity {
         boton(m, "Anterior", () -> pedir("anterior"));
         boton(m, "Pausa", () -> pedir("charla"));
         boton(m, "Siguiente", () -> pedir("siguiente"));
-        boton(lista, "Leer mis mensajes", () -> pedir("leer"));
+        if (Avisos.incluido(this)) boton(lista, "Leer mis mensajes", () -> pedir("leer"));
         boton(lista, "Decir hora y batería", () -> pedir("info"));
 
         seccion("Botón de asistente de las gafas");
         String q = ajustes.p.getString("boton", "");
-        String[] c = {"", "leer", "info", "perfil", "charla", "app:"}, ct = {"El asistente del móvil", "Leer mis mensajes", "Decir hora y batería", "Cambiar de perfil", "Pausar o seguir", "Abrir una app"};
+        String[] c = {"", "leer", "info", "perfil", "charla", "app:"}, ct = {"El asistente del móvil", Avisos.incluido(this) ? "Leer mis mensajes" : "Nada", "Decir hora y batería", "Cambiar de perfil", "Pausar o seguir", "Abrir una app"};
         int cual = 0;
         for (int i = 1; i < c.length; i++) if (q.startsWith(c[i])) cual = i;
         if (cual == 5) ct[5] = "Abrir " + Avisos.app(this, q.substring(4));
@@ -258,8 +262,8 @@ public class Pantalla extends Activity {
         nota("Toca cada línea hasta que ponga Listo.");
         boolean bt = Build.VERSION.SDK_INT < 31 || tiene(Manifest.permission.BLUETOOTH_CONNECT);
         paso("Aviso fijo", Build.VERSION.SDK_INT < 33 || tiene(Manifest.permission.POST_NOTIFICATIONS), "Mantiene la app funcionando.", () -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1));
-        paso("Leer los mensajes", Avisos.permitido(this), "Activa Gafas en la lista.", () -> abrir(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        if (!Avisos.permitido(this)) {
+        if (Avisos.incluido(this)) paso("Leer los mensajes", Avisos.permitido(this), "Activa Gafas en la lista.", () -> abrir(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        if (Avisos.incluido(this) && !Avisos.permitido(this)) {
             nota("Si Android dice que es un ajuste restringido, abre la información de la app, toca los tres puntos de arriba y Permitir ajustes restringidos. Después, vuelve a intentarlo.");
             boton(lista, "Información de la app", () -> abrir(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         }

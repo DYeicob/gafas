@@ -32,10 +32,12 @@
             </intent-filter>
         </activity>
         <service android:name=".Servicio" android:exported="false" />
+        <!-- INICIO mensajes: construir.sh lo quita de la versión normal. Play Protect bloquea al descargarla cualquier app que lo lleve. -->
         <service android:name=".Avisos" android:exported="true" android:label="Gafas"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
+        <!-- FIN mensajes -->
         <receiver android:name=".Arranque" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
