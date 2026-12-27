@@ -1,0 +1,24 @@
+name: Paquete de voces
+# Crea la descarga de voces de IA que usa la app de Android. Al cambiar de modelo, sube el número y actualiza Ia.java.
+on:
+  push:
+    paths: [".github/workflows/paquete-voces.yml"]
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      N: sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          curl -sfL -o v.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$N.tar.bz2"
+          echo "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  v.tar.bz2" | sha256sum -c
+          tar xf v.tar.bz2 && ls -l "$N"
+          curl -sfL -o "$N/LICENSE" https://huggingface.co/Supertone/supertonic-3/raw/main/LICENSE
+          cd "$N" && zip -q -X ../supertonic-3.zip duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin LICENSE
+          cd .. && ls -l supertonic-3.zip && sha256sum supertonic-3.zip
+          gh release create voces-1 supertonic-3.zip -R "$GITHUB_REPOSITORY" --latest=false --title "Voces de IA para la app de Android" \
+            --notes "Supertonic 3, de Supertone, convertido por el proyecto sherpa-onnx y sin cambios. Licencia Open RAIL-M, incluida en el archivo: su uso y el de sus derivados está sujeto a las restricciones de esa licencia. La app lo descarga sola."
