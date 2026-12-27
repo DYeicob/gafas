@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Genera la misma frase con varias voces de IA para compararlas de oído. Se ejecuta en GitHub (voces.yml)."""
-import json, pathlib, re, subprocess, tarfile, time, urllib.request
+import json, pathlib, subprocess, tarfile, time, urllib.request
 
 import numpy as np
 import sherpa_onnx as so
@@ -51,15 +51,10 @@ def muestra(t, clave, grupo, sid, **g):
         else:
             setattr(c, k, v)
     ini = time.time()
-    # Kokoro y Piper solo devuelven una oración por llamada.
-    partes = [FRASE] if grupo == "Supertonic" else re.split(r"(?<=[.!?])\s+", FRASE)
-    l = []
-    for p in partes:
-        a = t.generate(p, c)
-        l += [np.array(a.samples, dtype=np.float32), np.zeros(a.sample_rate // 4, dtype=np.float32)]
+    a = t.generate(FRASE, c)
     tarda = time.time() - ini
-    x = np.concatenate(l[:-1])
-    assert len(x) > 6 * a.sample_rate, (clave, [len(y) / a.sample_rate for y in l])
+    x = np.array(a.samples, dtype=np.float32)
+    assert len(x) > 6 * a.sample_rate, clave
     sf.write("t.wav", x, a.sample_rate)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "t.wav", "-af", "loudnorm=I=-18:TP=-2", "-ar", "44100", "-b:a", "96k", str(SALIDA / f"{clave}.mp3")], check=True)
     dura = len(x) / a.sample_rate
@@ -73,17 +68,5 @@ t = motor(supertonic=so.OfflineTtsSupertonicModelConfig(
     vocoder=f"{n}/vocoder.int8.onnx", tts_json=f"{n}/tts.json", unicode_indexer=f"{n}/unicode_indexer.bin", voice_style=f"{n}/voice.bin"))
 for i in range(10):
     muestra(t, f"supertonic-{i}", "Supertonic", i, num_steps=8, lang="es")
-
-n = bajar("kokoro-int8-multi-lang-v1_0")
-t = motor(kokoro=so.OfflineTtsKokoroModelConfig(model=f"{n}/model.int8.onnx", voices=f"{n}/voices.bin", tokens=f"{n}/tokens.txt", data_dir=f"{n}/espeak-ng-data",
-    dict_dir=f"{n}/dict", lexicon=f"{n}/lexicon-us-en.txt,{n}/lexicon-zh.txt", lang="es"))
-for i, q in ((28, "dora"), (29, "alex")):
-    muestra(t, f"kokoro-{q}", "Kokoro", i)
-
-for q, sids in (("davefx", [0]), ("sharvard", [0, 1])):
-    n = bajar(f"vits-piper-es_ES-{q}-medium")
-    t = motor(vits=so.OfflineTtsVitsModelConfig(model=f"{n}/es_ES-{q}-medium.onnx", tokens=f"{n}/tokens.txt", data_dir=f"{n}/espeak-ng-data"))
-    for i in sids:
-        muestra(t, f"piper-{q}-{i}", "Piper", i)
 
 (SALIDA / "fichas.json").write_text(json.dumps(fichas, indent=1))

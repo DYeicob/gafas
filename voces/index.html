@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Voces para las gafas</title>
+<style>
+body{margin:0 auto;max-width:30rem;padding:24px 20px 48px;font:18px/1.5 system-ui,sans-serif;background:#10202b;color:#eaf1f6}
+h1{font-size:1.7rem;margin:0}h2{font-size:1.2rem;margin:32px 0 8px}
+p{color:#a5b8c5}
+button{display:block;width:100%;min-height:52px;margin:8px 0;border:0;border-radius:12px;background:#1d3442;color:#eaf1f6;font:inherit;font-weight:600}
+button[aria-pressed=true]{background:#ffb62e;color:#14232e}
+button:focus-visible{outline:3px solid #ffb62e;outline-offset:3px}
+</style>
+<h1>Voces para las gafas</h1>
+<p>Todas dicen lo mismo y al mismo volumen. Toca una para oírla y otra vez para parar.</p>
+<h2>Agudas</h2>
+<button type="button" data-a="supertonic-0.mp3" aria-pressed="false">Voz 1</button>
+<button type="button" data-a="supertonic-1.mp3" aria-pressed="false">Voz 2</button>
+<button type="button" data-a="supertonic-2.mp3" aria-pressed="false">Voz 3</button>
+<button type="button" data-a="supertonic-3.mp3" aria-pressed="false">Voz 4</button>
+<button type="button" data-a="supertonic-4.mp3" aria-pressed="false">Voz 5</button>
+<h2>Graves</h2>
+<button type="button" data-a="supertonic-5.mp3" aria-pressed="false">Voz 6</button>
+<button type="button" data-a="supertonic-6.mp3" aria-pressed="false">Voz 7</button>
+<button type="button" data-a="supertonic-7.mp3" aria-pressed="false">Voz 8</button>
+<button type="button" data-a="supertonic-8.mp3" aria-pressed="false">Voz 9</button>
+<button type="button" data-a="supertonic-9.mp3" aria-pressed="false">Voz 10</button>
+<p>Voces creadas por IA con Supertonic 3.</p>
+<script>
+const a = new Audio(); let b;
+const parar = () => { a.pause(); b?.setAttribute("aria-pressed", "false"); b = null; };
+a.onended = parar;
+document.querySelectorAll("button").forEach(x => x.onclick = () => {
+  const misma = x === b; parar(); if (misma) return;
+  b = x; x.setAttribute("aria-pressed", "true"); a.src = x.dataset.a; a.play().catch(parar);
+});
+</script>
+</html>
