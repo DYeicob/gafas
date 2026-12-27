@@ -222,7 +222,10 @@ n = len(registro())
 tocar("Probar ahora")
 l = esperar("paso: reproducir", 120, n)
 print("con IA:", l)
-comprobar("saluda con la voz de IA y sigue la música", l.count("fin: dicho") >= 3 and pasos(l)[-1:] == ["reproducir"] and not any("error" in x or "sin respuesta" in x for x in l), l)
+# Si la web del tiempo falla las dos veces, la app se salta esa frase a propósito.
+sin_red = sum(x.startswith("sin tiempo") for x in registro()[n:]) >= 2
+print("la web del tiempo no contesta" if sin_red else "con el tiempo")
+comprobar("saluda con la voz de IA y sigue la música", l.count("fin: dicho") >= (2 if sin_red else 3) and pasos(l)[-1:] == ["reproducir"] and not any("error" in x or "sin respuesta" in x for x in l), l)
 apk = adb("shell", "pm", "path", PAQUETE).split(":", 1)[1].splitlines()[0].strip()
 letras = adb("shell", f"CLASSPATH={apk} app_process / {PAQUETE}.Numeros 'Son las 18:04.' 'Es la 1:00, 21 grados y 80 %' 'Llama al 600123456'").splitlines()
 comprobar("lee bien horas y números", letras[-3:] == ["Son las dieciocho y cuatro.", "Es la una en punto, veintiún grados y ochenta por ciento", "Llama al seis cero cero uno dos tres cuatro cinco seis"], letras)

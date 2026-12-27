@@ -10,7 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** El tiempo de la ciudad escrita en Preparar. Es lo único que la app pide por internet. */
+/** El tiempo de la ciudad escrita en Preparar. Con la descarga de las voces de IA, es lo único que la app pide por internet. */
 final class Tiempo {
     private Tiempo() { }
 
@@ -26,8 +26,13 @@ final class Tiempo {
         } finally { c.disconnect(); }
     }
 
-    /** Se llama fuera del hilo principal. Devuelve null si no hay ciudad o no hay conexión. */
+    /** Se llama fuera del hilo principal. Devuelve null si no hay ciudad o no hay conexión, tras probar dos veces. */
     static String mirar(Ajustes a) {
+        String t = una(a);
+        return t != null || a.p.getString("ciudad", "").trim().isEmpty() ? t : una(a);
+    }
+
+    private static String una(Ajustes a) {
         String ciudad = a.p.getString("ciudad", "").trim();
         if (ciudad.isEmpty()) return null;
         try {
@@ -43,7 +48,10 @@ final class Tiempo {
             int lluvia = hoy.getJSONArray("precipitation_probability_max").optInt(0);
             return "Hace " + grados(ahora.getDouble("temperature_2m")) + " y " + cielo(ahora.getInt("weather_code")) + ". Máxima de "
                     + grados(hoy.getJSONArray("temperature_2m_max").getDouble(0)) + (lluvia >= 40 ? ". Probabilidad de lluvia, " + lluvia + " por ciento." : ".");
-        } catch (IOException | JSONException e) { return null; }
+        } catch (IOException | JSONException e) {
+            android.util.Log.i(Servicio.ETIQUETA, "sin tiempo: " + e.getClass().getSimpleName()); // Sin el mensaje: lleva el lugar.
+            return null;
+        }
     }
 
     private static String grados(double g) {
