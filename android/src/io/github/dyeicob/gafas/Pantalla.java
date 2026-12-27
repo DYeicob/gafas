@@ -52,7 +52,8 @@ public class Pantalla extends Activity {
     private ScrollView hoja;
     private TextView estado, conexion;
     private SeekBar volumenAhora;
-    private Button pitido;
+    private Button pitido, bajada;
+    private final Runnable cuenta = this::contar;
     private int cielo, tinta, suave, ambar, fondo;
 
     @Override protected void onCreate(Bundle b) {
@@ -116,6 +117,7 @@ public class Pantalla extends Activity {
     private void pintar(int y) {
         volumenAhora = null;
         pitido = null;
+        bajada = null;
         for (int i = 0; i < PESTANAS.length; i++) {
             Button x = (Button) pie.getChildAt(i);
             x.setTextColor(i == pestana ? ambar : suave);
@@ -130,6 +132,15 @@ public class Pantalla extends Activity {
         hoja.addView(lista);
         hoja.post(() -> hoja.scrollTo(0, y));
         refrescar();
+        contar();
+    }
+
+    /** Va diciendo cuánto lleva la descarga de voces. */
+    private void contar() {
+        if (bajada == null || Ia.bajando < 0) return;
+        bajada.setText("Descargando voces: " + Ia.bajando + " %");
+        hoja.removeCallbacks(cuenta);
+        hoja.postDelayed(cuenta, 500);
     }
 
     // Pestañas
@@ -159,8 +170,16 @@ public class Pantalla extends Activity {
 
         escribir("Saludo", ajustes.txt("saludo"), "Sin saludo", 120, t -> ajustes.poner("saludo", t));
         parte("Volumen de la voz", "volVoz", dibujar);
-        fila("Voz", ajustes.p.getString("voz", "").isEmpty() ? "Automática. Toca para probar otras" : "Elegida. Toca para cambiarla", this::elegirVoz);
-        control("Tono de la voz", 50, 130, ajustes.p.getInt("tonoVoz", 90), v -> v + " %", v -> ajustes.p.edit().putInt("tonoVoz", v).apply());
+        String voz = ajustes.p.getString("voz", ""), tono = voz.startsWith("ia:") ? "tonoIa" : "tonoVoz";
+        fila("Voz", voz.isEmpty() ? "La del móvil. Toca para probar otras" : voz.startsWith("ia:") ? "IA " + (voz.charAt(3) - '0' + 1) + ". Toca para probar otras" : "Otra del móvil. Toca para probar más", this::elegirVoz);
+        if (!Ia.hay(this)) {
+            bajada = boton(lista, "Descargar 10 voces de IA (" + Ia.MEGAS + " MB)", () -> {
+                Ia.bajar(getApplicationContext(), bien -> runOnUiThread(() -> { decir(bien ? "Voces listas. Toca Voz para elegir una." : "No se han podido descargar. Prueba otra vez."); if (!isDestroyed()) pintar(); }));
+                contar();
+            });
+            nota("Suenan mucho más naturales. Se descargan una vez, mejor con wifi, y hablan sin internet.");
+        }
+        control("Tono de la voz", 50, 130, ajustes.p.getInt(tono, voz.startsWith("ia:") ? 100 : 90), v -> v + " %", v -> ajustes.p.edit().putInt(tono, v).apply());
         control("Velocidad de la voz", 60, 160, ajustes.p.getInt("ritmoVoz", 100), v -> v + " %", v -> ajustes.p.edit().putInt("ritmoVoz", v).apply());
         nota("Más bajo el tono, más grave.");
         boton(lista, "Oír la voz", () -> pedir("muestra"));
@@ -281,7 +300,7 @@ public class Pantalla extends Activity {
 
         seccion("Tu ciudad, para el tiempo");
         escribir("Ciudad", ajustes.p.getString("ciudad", ""), "Por ejemplo, Madrid", 60, t -> ajustes.p.edit().putString("ciudad", t.trim()).remove("lugar").apply());
-        nota("Solo se envía la ciudad, a open-meteo.com. Los mensajes, el calendario y lo demás no salen del móvil.");
+        nota("Solo se envía la ciudad, a open-meteo.com. Las voces de IA se descargan de github.com. Los mensajes, el calendario y lo demás no salen del móvil.");
 
         seccion("Tus gafas");
         List<String> d = new ArrayList<>();
@@ -306,7 +325,8 @@ public class Pantalla extends Activity {
         });
         String version = "";
         try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { /* Es esta misma app. */ }
-        nota(Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ". Gafas " + version);
+        nota(Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ". Gafas " + version + (Ia.medida.isEmpty() ? "" : ". La voz de IA tardó " + Ia.medida + " en empezar"));
+        nota("Voces de IA: Supertonic 3, de Supertone, con licencia Open RAIL-M, y sherpa-onnx, con licencia Apache 2.0.");
     }
 
     // Acciones
@@ -345,17 +365,15 @@ public class Pantalla extends Activity {
 
     /** Cada toque guarda la voz y la hace sonar, para compararlas sin salir. */
     private void elegirVoz() {
-        List<Voice> l = Servicio.vivo == null || Servicio.vivo.voz == null ? new ArrayList<>() : Servicio.vivo.voz.voces();
-        if (l.isEmpty()) { decir(ajustes.activo() ? "Tu móvil no tiene más voces en español. Mira Más voces, en Preparar." : "Primero activa la app"); return; }
-        String[] n = new String[l.size() + 1];
-        n[0] = "Automática";
-        int cual = 0;
-        for (int i = 0; i < l.size(); i++) {
-            n[i + 1] = "Voz " + (i + 1) + ", " + l.get(i).getLocale().getDisplayCountry(new Locale("es"));
-            if (l.get(i).getName().equals(ajustes.p.getString("voz", ""))) cual = i + 1;
-        }
-        new AlertDialog.Builder(this).setTitle("Toca una para oírla").setSingleChoiceItems(n, cual, (d, i) -> {
-            ajustes.p.edit().putString("voz", i == 0 ? "" : l.get(i - 1).getName()).apply();
+        if (!ajustes.activo() || Servicio.vivo == null) { decir("Primero activa la app"); return; }
+        List<String> n = new ArrayList<>(), v = new ArrayList<>();
+        n.add("La del móvil");
+        v.add("");
+        if (Ia.hay(this)) for (int i = 0; i < Ia.VOCES; i++) { n.add("IA " + (i + 1) + (i < 5 ? ", aguda" : ", grave")); v.add("ia:" + i); }
+        int k = 0;
+        for (Voice x : Servicio.vivo.voz.voces()) { n.add("Móvil " + ++k + ", " + x.getLocale().getDisplayCountry(new Locale("es"))); v.add(x.getName()); }
+        new AlertDialog.Builder(this).setTitle("Toca una para oírla").setSingleChoiceItems(n.toArray(new String[0]), Math.max(0, v.indexOf(ajustes.p.getString("voz", ""))), (d, i) -> {
+            ajustes.p.edit().putString("voz", v.get(i)).apply();
             pedir("muestra");
         }).setPositiveButton("Listo", null).setOnDismissListener(d -> pintar()).show();
     }

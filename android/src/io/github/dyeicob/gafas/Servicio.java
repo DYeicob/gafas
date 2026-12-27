@@ -180,6 +180,7 @@ public class Servicio extends Service {
             if (ahora) {
                 avisadaBateria = false;
                 mirarTiempo();
+                voz.calentar();
                 hilo.postDelayed(saludar, 2000);
             } else {
                 ajustes.p.edit().putLong("ultimaVez", System.currentTimeMillis()).apply();

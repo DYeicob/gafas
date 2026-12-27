@@ -16,7 +16,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.MEDIA_BUTTON" /></intent>
     </queries>
-    <application android:label="Gafas" android:icon="@drawable/icono" android:allowBackup="false" android:theme="@style/Tema">
+    <application android:label="Gafas" android:icon="@drawable/icono" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@style/Tema">
         <activity android:name=".Pantalla" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

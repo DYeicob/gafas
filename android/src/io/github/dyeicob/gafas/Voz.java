@@ -28,12 +28,14 @@ final class Voz {
     private final Servicio s;
     private final ArrayDeque<Paso> cola = new ArrayDeque<>();
     private final TextToSpeech tts;
-    private boolean lista, rota, ocupada;
+    private final Ia ia;
+    private boolean lista, rota, iaRota, ocupada;
     private int turno, previo, puesto;
     private AudioFocusRequest foco;
 
     Voz(Servicio servicio) {
         s = servicio;
+        ia = new Ia(s);
         tts = new TextToSpeech(s, r -> s.hilo.post(() -> preparar(r)), "com.google.android.tts"); // Si no está, Android usa la del móvil.
         s.hilo.postDelayed(() -> { if (!lista) { rota = true; seguir(); } }, 8000); // Sin voz, que al menos suene la música.
     }
@@ -78,8 +80,17 @@ final class Voz {
     void decir(String que, int volumen, Supplier<String> t) { cola.add(new Paso(que, t, volumen, null)); seguir(); }
     void hacer(String que, Runnable a) { cola.add(new Paso(que, null, 0, a)); seguir(); }
 
+    /** Número de la voz de IA elegida, o -1 si habla la del móvil. */
+    private int cualIa() {
+        String v = new Ajustes(s).p.getString("voz", "");
+        return v.matches("ia:\\d") && !iaRota && Ia.hay(s) ? v.charAt(3) - '0' : -1;
+    }
+
+    /** La voz de IA tarda en cargarse: se prepara en cuanto se conectan las gafas. */
+    void calentar() { if (cualIa() >= 0) ia.cargar(); }
+
     private void seguir() {
-        while (!ocupada && (lista || rota)) {
+        while (!ocupada && (lista || rota || cualIa() >= 0)) {
             Paso p = cola.poll();
             if (p == null) { soltar(); return; }
             if (!s.puedeSonar()) { cancelar(); return; }
@@ -90,27 +101,49 @@ final class Voz {
                 continue;
             }
             String t = p.texto.get();
-            if (rota || t == null || t.trim().isEmpty()) continue;
+            int voz = cualIa();
+            if ((rota && voz < 0) || t == null || t.trim().isEmpty()) continue;
             Log.i(Servicio.ETIQUETA, "paso: " + p.que); // Nunca el texto: puede ser un mensaje privado.
             ocupada = true;
             int mio = ++turno;
-            boolean sonaba = foco == null && s.audio.isMusicActive();
-            if (foco == null) {
-                puesto = -1;
-                previo = s.audio.getStreamVolume(AudioManager.STREAM_MUSIC);
-                foco = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(MEDIOS).setOnAudioFocusChangeListener(c -> { }, s.hilo).build();
-                s.audio.requestAudioFocus(foco);
+            if (voz < 0) empezar(mio, p.volumen, () -> hablar(mio, t));
+            else {
+                SharedPreferences a = new Ajustes(s).p;
+                s.hilo.postDelayed(() -> { if (mio == turno && ocupada) { ia.callar(); fin(mio, "voz sin respuesta"); } }, 30000 + 300L * t.length());
+                // La música no se para hasta que la primera frase está lista.
+                ia.decir(t, voz, a.getInt("ritmoVoz", 100) / 100f, a.getInt("tonoIa", 100) / 100f,
+                        suena -> s.hilo.post(() -> empezar(mio, p.volumen, suena)),
+                        bien -> s.hilo.post(() -> {
+                            if (mio != turno || !ocupada) return;
+                            if (!bien) { iaRota = true; cola.addFirst(p); } // Lo repite la voz del móvil.
+                            fin(mio, bien ? "dicho" : "error de voz");
+                        }));
             }
-            // La música tarda un momento en callarse: sin esperar, se oiría un golpe a otro volumen.
-            s.hilo.postDelayed(() -> hablar(mio, t, p.volumen), sonaba ? 500 : 0);
         }
     }
 
-    private void hablar(int mio, String t, int volumen) {
+    /** Pide silencio a la música, pone el volumen de la voz y la hace sonar. */
+    private void empezar(int mio, int volumen, Runnable suena) {
         if (mio != turno || !ocupada) return;
-        s.hablar(true);
-        s.volumen(volumen);
-        puesto = s.audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (!s.puedeSonar()) { cancelar(); return; }
+        boolean sonaba = foco == null && s.audio.isMusicActive();
+        if (foco == null) {
+            puesto = -1;
+            previo = s.audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            foco = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(MEDIOS).setOnAudioFocusChangeListener(c -> { }, s.hilo).build();
+            s.audio.requestAudioFocus(foco);
+        }
+        // La música tarda un momento en callarse: sin esperar, se oiría un golpe a otro volumen.
+        s.hilo.postDelayed(() -> {
+            if (mio != turno || !ocupada) return;
+            s.hablar(true);
+            s.volumen(volumen);
+            puesto = s.audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            suena.run();
+        }, sonaba ? 500 : 0);
+    }
+
+    private void hablar(int mio, String t) {
         elegir();
         if (tts.speak(t, TextToSpeech.QUEUE_FLUSH, new Bundle(), String.valueOf(mio)) != TextToSpeech.SUCCESS) { fin(mio, "error de voz"); return; }
         s.hilo.postDelayed(() -> fin(mio, "voz sin respuesta"), 6000 + 200L * t.length());
@@ -138,8 +171,9 @@ final class Voz {
         turno++;
         ocupada = false;
         if (lista) tts.stop();
+        ia.callar();
         soltar();
     }
 
-    void cerrar() { cancelar(); tts.shutdown(); }
+    void cerrar() { cancelar(); tts.shutdown(); ia.cerrar(); }
 }

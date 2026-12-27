@@ -188,15 +188,41 @@ comprobar("los mensajes no quedan en el registro", "textosecreto" not in adb("lo
 
 tocar("Al encender")  # La pestaña ya abierta vuelve arriba.
 tocar("Voz")
-foto("7-voz")
-if buscar("Voz 2") is not None:
+if buscar("Móvil 2") is not None:
     n = len(registro())
-    tocar("Voz 2")
+    tocar("Móvil 2")
     l = esperar("fin: ", 30, n)
     comprobar("se puede elegir otra voz y suena", "fin: dicho" in l and "voz" in adb("shell", "cat", PREFS) and 'name="voz"' in adb("shell", "cat", PREFS), l)
     tocar("Listo")
     v = volumen()[0]
     comprobar("tras hablar vuelve el volumen de la música", v == round(maximo * .25), v)
+if buscar("Listo") is not None:
+    tocar("Listo")
+tocar("Al encender")
+n = len(registro())
+tocar("Descargar 10 voces")
+comprobar("se descargan las voces de IA", "voces de IA: descargadas" in esperar("voces de IA: ", 180, n), registro()[n:])
+tocar("Al encender")
+tocar("Voz")
+foto("7-voz")
+for q in ("IA 1", "IA 7"):
+    n = len(registro())
+    tocar(q)
+    l = esperar("fin: ", 60, n)
+    print(q, l)
+    comprobar(f"habla la {q}", "fin: dicho" in l and any(x.startswith("voz de IA lista") for x in l), l)
+tocar("Listo")
+v = volumen()[0]
+comprobar("tras la voz de IA vuelve el volumen", v == round(maximo * .25), v)
+tocar("Al encender")
+n = len(registro())
+tocar("Probar ahora")
+l = esperar("paso: reproducir", 120, n)
+print("con IA:", l)
+comprobar("saluda con la voz de IA y sigue la música", l.count("fin: dicho") >= 3 and pasos(l)[-1:] == ["reproducir"] and not any("error" in x or "sin respuesta" in x for x in l), l)
+apk = adb("shell", "pm", "path", PAQUETE).split(":", 1)[1].splitlines()[0].strip()
+letras = adb("shell", f"CLASSPATH={apk} app_process / {PAQUETE}.Numeros 'Son las 18:04.' 'Es la 1:00, 21 grados y 80 %' 'Llama al 600123456'").splitlines()
+comprobar("lee bien horas y números", letras[-3:] == ["Son las dieciocho y cuatro.", "Es la una en punto, veintiún grados y ochenta por ciento", "Llama al seis cero cero uno dos tres cuatro cinco seis"], letras)
 tocar("Al encender")
 tocar("Discreto")
 time.sleep(1)
