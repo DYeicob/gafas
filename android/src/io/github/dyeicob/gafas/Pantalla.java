@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.speech.tts.Voice;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -35,6 +36,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -157,6 +159,11 @@ public class Pantalla extends Activity {
 
         escribir("Saludo", ajustes.txt("saludo"), "Sin saludo", 120, t -> ajustes.poner("saludo", t));
         parte("Volumen de la voz", "volVoz", dibujar);
+        fila("Voz", ajustes.p.getString("voz", "").isEmpty() ? "Automática. Toca para probar otras" : "Elegida. Toca para cambiarla", this::elegirVoz);
+        control("Tono de la voz", 50, 130, ajustes.p.getInt("tonoVoz", 90), v -> v + " %", v -> ajustes.p.edit().putInt("tonoVoz", v).apply());
+        control("Velocidad de la voz", 60, 160, ajustes.p.getInt("ritmoVoz", 100), v -> v + " %", v -> ajustes.p.edit().putInt("ritmoVoz", v).apply());
+        nota("Más bajo el tono, más grave.");
+        boton(lista, "Oír la voz", () -> pedir("muestra"));
         opcion("Batería de las gafas", "bateriaGafas");
         nota("También avisa si baja del 20 %.");
         opcion("Batería del móvil", "bateria");
@@ -285,7 +292,7 @@ public class Pantalla extends Activity {
         elegir("Cuáles son", d.toArray(new String[0]), mias.isEmpty() ? 0 : d.indexOf(mias), i -> ajustes.p.edit().putString("misGafas", i == 0 ? "" : d.get(i)).apply());
         interruptor("Solo con las gafas conectadas", ajustes.soloGafas(), si -> ajustes.p.edit().putBoolean("soloGafas", si).apply());
         nota("Déjalo activado. Apagado, todo suena también por el altavoz del móvil.");
-        fila("Voz que habla", "Elegir voz y velocidad en Android", () -> abrir(new Intent("com.android.settings.TTS_SETTINGS")));
+        fila("Más voces", "Descargarlas en los ajustes de Android", () -> abrir(new Intent("com.android.settings.TTS_SETTINGS")));
 
         seccion("Pasar los ajustes a otro móvil");
         ClipboardManager p = getSystemService(ClipboardManager.class);
@@ -334,6 +341,23 @@ public class Pantalla extends Activity {
             m.put(ninguna, "");
             elegirUna(t, m, x -> { ajustes.p.edit().putString(clave, x).apply(); pintar(); });
         });
+    }
+
+    /** Cada toque guarda la voz y la hace sonar, para compararlas sin salir. */
+    private void elegirVoz() {
+        List<Voice> l = Servicio.vivo == null || Servicio.vivo.voz == null ? new ArrayList<>() : Servicio.vivo.voz.voces();
+        if (l.isEmpty()) { decir(ajustes.activo() ? "Tu móvil no tiene más voces en español. Mira Más voces, en Preparar." : "Primero activa la app"); return; }
+        String[] n = new String[l.size() + 1];
+        n[0] = "Automática";
+        int cual = 0;
+        for (int i = 0; i < l.size(); i++) {
+            n[i + 1] = "Voz " + (i + 1) + ", " + l.get(i).getLocale().getDisplayCountry(new Locale("es"));
+            if (l.get(i).getName().equals(ajustes.p.getString("voz", ""))) cual = i + 1;
+        }
+        new AlertDialog.Builder(this).setTitle("Toca una para oírla").setSingleChoiceItems(n, cual, (d, i) -> {
+            ajustes.p.edit().putString("voz", i == 0 ? "" : l.get(i - 1).getName()).apply();
+            pedir("muestra");
+        }).setPositiveButton("Listo", null).setOnDismissListener(d -> pintar()).show();
     }
 
     private void elegirApps() {

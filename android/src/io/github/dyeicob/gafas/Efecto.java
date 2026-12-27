@@ -14,7 +14,7 @@ final class Efecto {
     private final AudioEffect efecto;
 
     /** Lanza RuntimeException si el móvil no lo permite. */
-    Efecto(int sesion, Ajustes a) {
+    Efecto(int sesion, Ajustes a, boolean voz) {
         if (a.metodo() != Ajustes.ECUALIZADOR && Build.VERSION.SDK_INT >= 28) {
             efecto = new DynamicsProcessing(PRIORIDAD, sesion, new DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
@@ -23,7 +23,7 @@ final class Efecto {
             efecto = new Equalizer(PRIORIDAD, sesion);
         }
         try {
-            ajustar(a);
+            ajustar(a, voz);
             if (efecto.setEnabled(true) != AudioEffect.SUCCESS || !efecto.hasControl()) throw new IllegalStateException("sin control");
         } catch (RuntimeException e) {
             efecto.release();
@@ -31,9 +31,10 @@ final class Efecto {
         }
     }
 
-    void ajustar(Ajustes a) {
-        int bajada = a.num("bajada"), balance = a.balance();
-        int[] eq = a.eq();
+    /** Mientras habla la voz no se baja ni se ecualiza: tiene su propio volumen y la música está en pausa. */
+    void ajustar(Ajustes a, boolean voz) {
+        int bajada = voz ? 0 : a.num("bajada"), balance = a.balance();
+        int[] eq = voz ? new int[CORTES.length] : a.eq();
         if (Build.VERSION.SDK_INT >= 28 && efecto instanceof DynamicsProcessing) {
             DynamicsProcessing d = (DynamicsProcessing) efecto;
             DynamicsProcessing.Eq e = new DynamicsProcessing.Eq(true, true, CORTES.length);

@@ -161,9 +161,10 @@ comprobar("sin gafas no suena nada ni se toca el sonido", not pasos(registro()) 
 
 # A partir de aquí, el altavoz del emulador hace de gafas.
 ajustar({"apps": ["com.android.shell"], "tiempo": True, "bateria": True}, soloGafas=False, ciudad="Madrid", activo=True)
-hay = any(x == "voz: lista" for x in esperar("voz: ", 15))
+hay = any(x.startswith("voz: lista") for x in esperar("voz: ", 15))
 print("voz instalada en este Android:", hay)
 comprobar("baja el sonido", any("12 dB más bajo" in x for x in registro()) and efectos()["Dynamics Processing"] > antes["Dynamics Processing"], registro())
+print([x for x in registro() if x.startswith("voz: ")][-1:])
 n = len(registro())
 tocar("Probar ahora")
 l = esperar("paso: reproducir", 80, n)
@@ -186,6 +187,17 @@ if hay and lee:
 comprobar("los mensajes no quedan en el registro", "textosecreto" not in adb("logcat", "-d", "-s", "Gafas:V"))
 
 tocar("Al encender")  # La pestaña ya abierta vuelve arriba.
+tocar("Voz")
+foto("7-voz")
+if buscar("Voz 2") is not None:
+    n = len(registro())
+    tocar("Voz 2")
+    l = esperar("fin: ", 30, n)
+    comprobar("se puede elegir otra voz y suena", "fin: dicho" in l and "voz" in adb("shell", "cat", PREFS) and 'name="voz"' in adb("shell", "cat", PREFS), l)
+    tocar("Listo")
+    v = volumen()[0]
+    comprobar("tras hablar vuelve el volumen de la música", v == round(maximo * .25), v)
+tocar("Al encender")
 tocar("Discreto")
 time.sleep(1)
 comprobar("cambia de perfil", any("Perfil Discreto, sonido 18 dB" in x for x in registro()) and volumen()[0] == round(maximo * .15), (registro()[-3:], volumen()))

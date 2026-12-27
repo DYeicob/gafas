@@ -61,9 +61,9 @@ public class Servicio extends Service {
     private final Map<Integer, Efecto> efectos = new HashMap<>();
     private final Set<Integer> sesiones = new HashSet<>();
     private Ajustes ajustes;
-    private Voz voz;
+    Voz voz;
     private int metodoPuesto = -1, perfilPuesto = -1;
-    private boolean mensajes, conectadas, avisadaBateria, pitando;
+    private boolean mensajes, hablando, conectadas, avisadaBateria, pitando;
     private String tiempo;
     private AudioTrack tono;
 
@@ -202,7 +202,7 @@ public class Servicio extends Service {
         for (int s : donde) {
             try {
                 Efecto e = efectos.get(s);
-                if (e == null) efectos.put(s, new Efecto(s, ajustes)); else e.ajustar(ajustes);
+                if (e == null) efectos.put(s, new Efecto(s, ajustes, hablando)); else e.ajustar(ajustes, hablando);
             } catch (RuntimeException e) {
                 Log.w(ETIQUETA, "No se ha podido en la sesión " + s, e);
                 Efecto roto = efectos.remove(s);
@@ -214,6 +214,8 @@ public class Servicio extends Service {
         else if (fallo) decirEstado("Este método de sonido no funciona en tu móvil. Prueba otro.");
         else decirEstado("Cierra tu app de música y vuelve a abrirla");
     }
+
+    void hablar(boolean si) { if (hablando != si) { hablando = si; aplicar(); } }
 
     /** Pone el volumen en tanto por ciento, sin pasar del tope. */
     void volumen(int parte) {
@@ -331,7 +333,7 @@ public class Servicio extends Service {
         if (!puestas()) return;
         switch (q) {
             case "probar": voz.cancelar(); mirarTiempo(); hilo.removeCallbacks(saludar); hilo.postDelayed(saludar, ajustes.si("tiempo") ? 1500 : 0); break;
-            case "saludo": voz.decir("saludo", ajustes.num("volVoz"), () -> ajustes.txt("saludo")); break;
+            case "muestra": voz.cancelar(); voz.decir("muestra", ajustes.num("volVoz"), () -> "Hola, así suena mi voz en las gafas."); break;
             case "leer": leer(true); break;
             case "info": voz.decir("información", ajustes.num("volVoz"), () -> { String g = fraseGafas(); return "Son las " + hora(System.currentTimeMillis()) + ". " + (g == null ? "" : g + " ") + fraseMovil(); }); break;
             case "charla": tecla(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); break;
