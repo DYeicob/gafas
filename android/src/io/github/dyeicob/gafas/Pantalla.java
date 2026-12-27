@@ -266,6 +266,14 @@ public class Pantalla extends Activity {
         if (Avisos.incluido(this)) boton(lista, "Leer mis mensajes", () -> pedir("leer"));
         boton(lista, "Decir hora y batería", () -> pedir("info"));
 
+        seccion("Llamadas");
+        if (Build.VERSION.SDK_INT >= 31) {
+            control("Volumen de las llamadas", 0, 100, ajustes.p.getInt("volLlamada", 30), x -> ajustes.p.contains("volLlamada") ? x + " %" : "sin elegir", x -> ajustes.p.edit().putInt("volLlamada", x).apply());
+            nota("Se pone solo al empezar cada llamada con las gafas. También puedes moverlo mientras hablas.");
+        }
+        nota("Si al 0 % sigue fuerte, ese mínimo lo ponen las gafas. Entonces, en Bluetooth, abre los ajustes de las gafas y apaga Llamadas: la música seguirá en ellas y las llamadas sonarán en el móvil.");
+        boton(lista, "Abrir Bluetooth", () -> abrir(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+
         seccion("Botón de asistente de las gafas");
         String q = ajustes.p.getString("boton", "");
         String[] c = {"", "leer", "info", "perfil", "charla", "app:"}, ct = {"El asistente del móvil", Avisos.incluido(this) ? "Leer mis mensajes" : "Nada", "Decir hora y batería", "Cambiar de perfil", "Pausar o seguir", "Abrir una app"};
@@ -452,7 +460,7 @@ public class Pantalla extends Activity {
 
     private void control(String t, int min, int max, int valor, IntFunction<String> como, IntConsumer f) {
         TextView n = texto(lista, t + ": " + como.apply(valor), 18, tinta, false, 12);
-        barra(min, max, valor, t, v -> { n.setText(t + ": " + como.apply(v)); f.accept(v); });
+        barra(min, max, valor, t, v -> { f.accept(v); n.setText(t + ": " + como.apply(v)); });
     }
     private void parte(String t, String k, IntConsumer despues) { control(t, 0, 100, ajustes.num(k), v -> v + " %", v -> { ajustes.poner(k, v); despues.accept(v); }); }
 

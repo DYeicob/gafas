@@ -42,7 +42,7 @@ jobs:
           arch: x86_64
           target: ${{ matrix.target }}
           disable-animations: true
-          script: curl -sfL -o antes.apk https://github.com/DYeicob/gafas/releases/download/android-2/gafas.apk && python3 android/probar.py ${{ matrix.app }}.apk ${{ matrix.app == 'gafas' && 'antes.apk' || 'gafas.apk' }}
+          script: curl -sfL -o antes.apk https://github.com/DYeicob/gafas/releases/download/android-11/gafas.apk && python3 android/probar.py ${{ matrix.app }}.apk ${{ matrix.app == 'gafas' && 'antes.apk' || 'gafas.apk' }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "prueba-${{ matrix.app }}-${{ matrix.api }}", path: "[0-9n]*.png\n*.txt" }

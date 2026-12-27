@@ -73,9 +73,9 @@ def pasos(l):
     return [x[6:] for x in l if x.startswith("paso: ")]
 
 
-def volumen():
+def volumen(canal=3):
     for orden in (["cmd", "media_session"], ["media"]):
-        m = re.search(r"volume is (\d+) in range \[\d+\.\.(\d+)\]", adb("shell", *orden, "volume", "--stream", "3", "--get"))
+        m = re.search(r"volume is (\d+) in range \[\d+\.\.(\d+)\]", adb("shell", *orden, "volume", "--stream", str(canal), "--get"))
         if m:
             return int(m[1]), int(m[2])
     return -1, 15
@@ -268,6 +268,21 @@ adb("shell", "cmd", "media_session", "volume", "--stream", "3", "--set", "12")
 adb("shell", "media", "volume", "--stream", "3", "--set", "12")
 time.sleep(2)
 comprobar("no pasa del volumen máximo", volumen()[0] == round(maximo * .2), volumen())
+if int(adb("shell", "getprop", "ro.build.version.sdk")) >= 31:
+    for parte in (100, 0):
+        ajustar(None, volLlamada=parte)
+        time.sleep(2)
+        n = len(registro())
+        adb("emu", "gsm", "call", "5551234")
+        time.sleep(4)
+        adb("shell", "input", "keyevent", "CALL")
+        l = esperar("llamada: canal 0", 15, n)
+        time.sleep(3)
+        v = volumen(0)
+        print("llamada al", parte, "%:", v, [x for x in registro()[n:] if x.startswith("llamada")])
+        comprobar(f"pone el volumen de la llamada al {parte} %", any(x.startswith("llamada: canal 0") for x in l) and (v[0] == v[1] if parte else 0 <= v[0] <= 1), v)
+        adb("emu", "gsm", "cancel", "5551234")
+        time.sleep(3)
 adb("shell", "input", "keyevent", "HOME")
 time.sleep(2)
 comprobar("sigue en segundo plano", "Servicio" in adb("shell", "dumpsys", "activity", "services", PAQUETE))

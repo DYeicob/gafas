@@ -69,7 +69,7 @@ public class Servicio extends Service {
 
     private final Runnable rehacer = () -> { soltar(); aplicar(); };
     private final Runnable saludar = this::alConectar;
-    private final SharedPreferences.OnSharedPreferenceChangeListener cambios = (p, k) -> aplicar();
+    private final SharedPreferences.OnSharedPreferenceChangeListener cambios = (p, k) -> { aplicar(); if ("volLlamada".equals(k)) llamada(); };
     private final AudioDeviceCallback dispositivos = new AudioDeviceCallback() {
         // Al cambiar la salida, Android tarda un poco en mover el sonido: se rehace cuando ya está en su sitio.
         private void cambio() { aplicar(); hilo.removeCallbacks(rehacer); hilo.postDelayed(rehacer, 1500); }
@@ -134,6 +134,8 @@ public class Servicio extends Service {
         registerReceiver(sucesos, f);
         conectadas = gafas(this) != null; // Si ya estaban puestas al arrancar, no se saluda ni se pone música.
         audio.registerAudioDeviceCallback(dispositivos, hilo);
+        // El sonido de la llamada pasa a las gafas un poco después de contestar: se repite por si acaso.
+        if (Build.VERSION.SDK_INT >= 31) audio.addOnModeChangedListener(getMainExecutor(), m -> { hilo.postDelayed(this::llamada, 500); hilo.postDelayed(this::llamada, 2500); });
         ajustes.p.registerOnSharedPreferenceChangeListener(cambios);
         // Android a veces suelta la lectura de mensajes al actualizar o cerrar la app.
         if (Avisos.vivo == null && Avisos.permitido(this)) NotificationListenerService.requestRebind(Avisos.nombre(this));
@@ -222,6 +224,20 @@ public class Servicio extends Service {
     void volumen(int parte) {
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), v = Math.round(Math.min(parte, ajustes.tope()) * max / 100f);
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, parte > 0 ? Math.max(1, v) : 0, 0);
+    }
+
+    /** Volumen elegido para las llamadas. Solo durante una llamada, y nunca si no se ha tocado el control. */
+    private void llamada() {
+        int parte = ajustes.p.getInt("volLlamada", -1), modo = audio.getMode();
+        if (parte < 0 || !puestas() || (modo != AudioManager.MODE_IN_CALL && modo != AudioManager.MODE_IN_COMMUNICATION)) return;
+        // El 6 es el canal de llamadas por Bluetooth: en muchos móviles baja más que el normal. En otros ya no existe.
+        for (int canal : new int[]{AudioManager.STREAM_VOICE_CALL, 6}) {
+            try {
+                int max = audio.getStreamMaxVolume(canal), min = Build.VERSION.SDK_INT >= 28 && canal != 6 ? audio.getStreamMinVolume(canal) : 0;
+                audio.setStreamVolume(canal, min + Math.round(parte * (max - min) / 100f), 0);
+                Log.i(ETIQUETA, "llamada: canal " + canal + " a " + audio.getStreamVolume(canal) + " de " + max);
+            } catch (RuntimeException e) { Log.i(ETIQUETA, "llamada: canal " + canal + " no se puede"); }
+        }
     }
 
     private void limitar() {
