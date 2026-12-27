@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Genera la misma frase con varias voces de IA para compararlas de oído. Se ejecuta en GitHub (voces.yml)."""
-import json, pathlib, subprocess, tarfile, time, urllib.request
+import json, pathlib, re, subprocess, tarfile, time, urllib.request
 
 import numpy as np
 import sherpa_onnx as so
@@ -51,10 +51,15 @@ def muestra(t, clave, grupo, sid, **g):
         else:
             setattr(c, k, v)
     ini = time.time()
-    a = t.generate(FRASE, c)
+    # Kokoro y Piper solo devuelven una oración por llamada.
+    partes = [FRASE] if grupo == "Supertonic" else re.split(r"(?<=[.!?])\s+", FRASE)
+    l = []
+    for p in partes:
+        a = t.generate(p, c)
+        l += [np.array(a.samples, dtype=np.float32), np.zeros(a.sample_rate // 4, dtype=np.float32)]
     tarda = time.time() - ini
-    x = np.array(a.samples, dtype=np.float32)
-    assert len(x) > a.sample_rate, clave
+    x = np.concatenate(l[:-1])
+    assert len(x) > 6 * a.sample_rate, (clave, [len(y) / a.sample_rate for y in l])
     sf.write("t.wav", x, a.sample_rate)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "t.wav", "-af", "loudnorm=I=-18:TP=-2", "-ar", "44100", "-b:a", "96k", str(SALIDA / f"{clave}.mp3")], check=True)
     dura = len(x) / a.sample_rate
