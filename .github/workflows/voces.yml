@@ -1,0 +1,17 @@
+name: Muestras de voces
+on:
+  push:
+    paths: ["voces/muestras.py", ".github/workflows/voces.yml"]
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q ffmpeg >/dev/null && pip install -q sherpa-onnx soundfile numpy
+      - run: python3 voces/muestras.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: voces, path: salida }
