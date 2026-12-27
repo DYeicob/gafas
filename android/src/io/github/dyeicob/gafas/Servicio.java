@@ -131,6 +131,7 @@ public class Servicio extends Service {
         IntentFilter f = new IntentFilter(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
         for (String a : new String[]{AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, AudioManager.ACTION_AUDIO_BECOMING_NOISY, VOLUMEN, BATERIA}) f.addAction(a);
         registerReceiver(sucesos, f);
+        conectadas = gafas(this) != null; // Si ya estaban puestas al arrancar, no se saluda ni se pone música.
         audio.registerAudioDeviceCallback(dispositivos, hilo);
         ajustes.p.registerOnSharedPreferenceChangeListener(cambios);
         // Android a veces suelta la lectura de mensajes al actualizar o cerrar la app.

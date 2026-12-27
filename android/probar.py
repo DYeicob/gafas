@@ -212,7 +212,7 @@ foto("6-boton")
 tocar("Decir hora y batería")
 time.sleep(1)
 n = len(registro())
-r = adb("shell", "am", "start", "-W", "-a", "android.intent.action.VOICE_COMMAND", "-n", PAQUETE + "/.Orden")
+r = adb("shell", "am", "start", "-a", "android.intent.action.VOICE_COMMAND", "-n", PAQUETE + "/.Orden")
 time.sleep(3)
 comprobar("responde al botón de asistente", "Error" not in r and (not hay or "información" in pasos(registro()[n:])), (r, registro()[n:]))
 
