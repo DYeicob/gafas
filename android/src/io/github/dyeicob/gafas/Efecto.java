@@ -5,18 +5,17 @@ import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Equalizer;
 import android.os.Build;
 
-/** Baja el sonido de una sesión de audio. La sesión 0 es la mezcla de todas las apps. */
+/** Baja y ecualiza el sonido de una sesión de audio. La sesión 0 es la mezcla de todas las apps. */
 final class Efecto {
     private static final int PRIORIDAD = 1000;
-    private static final float[] CORTES = {250, 1000, 2000, 4000, 20000};
-    /** Parte del recorte de agudos que recibe cada banda. */
-    private static final float[] PESO = {0, 0, .5f, 1, 1};
+    /** Hasta qué frecuencia llega cada banda de Ajustes.HZ. */
+    private static final int[] CORTES = {95, 245, 630, 1550, 6000, 20000};
 
     private final AudioEffect efecto;
 
     /** Lanza RuntimeException si el móvil no lo permite. */
-    Efecto(int sesion, boolean ecualizador, int bajada, int agudos) {
-        if (!ecualizador && Build.VERSION.SDK_INT >= 28) {
+    Efecto(int sesion, Ajustes a) {
+        if (a.metodo() != Ajustes.ECUALIZADOR && Build.VERSION.SDK_INT >= 28) {
             efecto = new DynamicsProcessing(PRIORIDAD, sesion, new DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
                     true, CORTES.length, false, 0, false, 0, false).build());
@@ -24,7 +23,7 @@ final class Efecto {
             efecto = new Equalizer(PRIORIDAD, sesion);
         }
         try {
-            ajustar(bajada, agudos);
+            ajustar(a);
             if (efecto.setEnabled(true) != AudioEffect.SUCCESS || !efecto.hasControl()) throw new IllegalStateException("sin control");
         } catch (RuntimeException e) {
             efecto.release();
@@ -32,20 +31,24 @@ final class Efecto {
         }
     }
 
-    void ajustar(int bajada, int agudos) {
+    void ajustar(Ajustes a) {
+        int bajada = a.num("bajada"), balance = a.balance();
+        int[] eq = a.eq();
         if (Build.VERSION.SDK_INT >= 28 && efecto instanceof DynamicsProcessing) {
             DynamicsProcessing d = (DynamicsProcessing) efecto;
-            DynamicsProcessing.Eq eq = new DynamicsProcessing.Eq(true, true, CORTES.length);
-            for (int i = 0; i < CORTES.length; i++) eq.setBand(i, new DynamicsProcessing.EqBand(true, CORTES[i], -agudos * PESO[i]));
-            d.setPreEqAllChannelsTo(eq);
-            d.setInputGainAllChannelsTo(-bajada);
+            DynamicsProcessing.Eq e = new DynamicsProcessing.Eq(true, true, CORTES.length);
+            for (int i = 0; i < CORTES.length; i++) e.setBand(i, new DynamicsProcessing.EqBand(true, CORTES[i], eq[i]));
+            d.setPreEqAllChannelsTo(e);
+            // Balance: solo se baja el lado contrario, nunca se sube ninguno.
+            d.setInputGainbyChannel(0, -bajada - 2 * Math.max(0, balance));
+            d.setInputGainbyChannel(1, -bajada - 2 * Math.max(0, -balance));
         } else {
             Equalizer q = (Equalizer) efecto;
-            int minimo = q.getBandLevelRange()[0];
+            short[] r = q.getBandLevelRange();
             for (short b = 0; b < q.getNumberOfBands(); b++) {
-                int hz = q.getCenterFreq(b) / 1000;
-                float peso = hz < 1000 ? 0 : hz < 2000 ? .5f : 1;
-                q.setBandLevel(b, (short) Math.max(minimo, -100 * (bajada + agudos * peso)));
+                int hz = q.getCenterFreq(b) / 1000, i = 0;
+                while (i < CORTES.length - 1 && hz > CORTES[i]) i++;
+                q.setBandLevel(b, (short) Math.max(r[0], Math.min(r[1], 100 * (eq[i] - bajada))));
             }
         }
     }

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Prueba la app en un emulador ya arrancado: la usa como una persona y mira si Android tiene puesto el efecto."""
-import atexit, re, subprocess, sys, time, xml.etree.ElementTree as X
+"""Prueba la app en un emulador ya arrancado, usándola como una persona. Uso: probar.py NUEVA.apk [ANTERIOR.apk]"""
+import atexit, json, re, subprocess, sys, time, xml.etree.ElementTree as X
 
 PAQUETE = "io.github.dyeicob.gafas"
+PREFS = f"/data/data/{PAQUETE}/shared_prefs/ajustes.xml"
 
 
-def adb(*a, bruto=False):
-    r = subprocess.run(["adb", *a], capture_output=True, timeout=60)
-    return r.stdout if bruto else r.stdout.decode(errors="replace")
+def adb(*a, bruto=False, entrada=None):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=90, input=entrada)
+    return r.stdout if bruto else (r.stdout + r.stderr).decode(errors="replace")
 
 
 def nodos():
@@ -21,25 +22,26 @@ def nodos():
 
 
 def buscar(texto):
-    return next((n for n in nodos() if n.get("text", "").startswith(texto)), None)
+    l = nodos()
+    return next((n for n in l if n.get("text") == texto), None) or next((n for n in l if n.get("text", "").startswith(texto)), None)
 
 
-def deslizar(bajar=True):
+def deslizar():
     ancho, alto = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
-    a, b = int(alto * .75), int(alto * .3)
-    adb("shell", "input", "swipe", str(ancho // 2), str(a if bajar else b), str(ancho // 2), str(b if bajar else a), "400")
+    adb("shell", "input", "swipe", str(ancho // 2), str(int(alto * .72)), str(ancho // 2), str(int(alto * .38)), "500")
     time.sleep(1)
 
 
 def tocar(texto):
-    for _ in range(4):
+    for _ in range(12):
         n = buscar(texto)
         if n is not None:
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
             adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-            time.sleep(2)
+            time.sleep(1.5)
             return
         deslizar()
+    foto("no-aparece")
     raise SystemExit(f"no aparece: {texto}")
 
 
@@ -50,59 +52,181 @@ def efectos():
 
 
 def registro():
-    return [l.split("estado: ")[1].strip() for l in adb("logcat", "-d", "-s", "Gafas:I").splitlines() if "estado: " in l]
+    return [l.split(": ", 1)[1].strip() for l in adb("logcat", "-d", "-s", "Gafas:I").splitlines() if re.search(r"I Gafas\s*: ", l)]
+
+
+def esperar(que, segundos=45, desde=0):
+    """Lo registrado desde un punto, en cuanto aparece `que`."""
+    fin = time.time() + segundos
+    while time.time() < fin:
+        l = registro()[desde:]
+        if any(x.startswith(que) for x in l):
+            return l
+        time.sleep(1)
+    return registro()[desde:]
+
+
+def pasos(l):
+    return [x[6:] for x in l if x.startswith("paso: ")]
+
+
+def volumen():
+    for orden in (["cmd", "media_session"], ["media"]):
+        m = re.search(r"volume is (\d+) in range \[\d+\.\.(\d+)\]", adb("shell", *orden, "volume", "--stream", "3", "--get"))
+        if m:
+            return int(m[1]), int(m[2])
+    return -1, 15
+
+
+def ajustar(perfil=None, **general):
+    """Cambia los ajustes guardados con la app cerrada, como si se hubieran elegido antes."""
+    adb("shell", "am", "force-stop", PAQUETE)
+    r = X.fromstring(adb("shell", "cat", PREFS))
+    n = r.find("string[@name='perfiles']")
+    l = json.loads(n.text)
+    l[0].update(perfil or {})
+    n.text = json.dumps(l)
+    for k, v in general.items():
+        for viejo in r.findall(f"*[@name='{k}']"):
+            r.remove(viejo)
+        if isinstance(v, str):
+            X.SubElement(r, "string", name=k).text = v
+        else:
+            X.SubElement(r, "boolean" if isinstance(v, bool) else "int", name=k, value=str(v).lower())
+    adb("shell", f"cat > {PREFS}", entrada=X.tostring(r))
+    abrir()
+
+
+def abrir():
+    adb("shell", "am", "start", "-W", "-n", PAQUETE + "/.Pantalla")
+    time.sleep(3)
+
+
+def mensaje(etiqueta, quien, texto):
+    adb("shell", f"cmd notification post -S bigtext -t '{quien}' {etiqueta} '{texto}'")
 
 
 def foto(n):
     open(f"{n}.png", "wb").write(adb("exec-out", "screencap", "-p", bruto=True))
 
 
-def comprobar(que, ok):
-    print(("BIEN  " if ok else "MAL   ") + que, flush=True)
-    fallos.append(que) if not ok else None
+def comprobar(que, ok, detalle=""):
+    print(("BIEN  " if ok else "MAL   ") + que + ("" if ok else f"  {detalle}"), flush=True)
+    if not ok:
+        fallos.append(que)
 
 
 def guardar():
-    open("registro.txt", "w").write(adb("logcat", "-d", "-s", "Gafas:V", "AudioEffect:V", "AndroidRuntime:E"))
-    open("audio.txt", "w").write(adb("shell", "dumpsys", "media.audio_flinger"))
+    open("registro.txt", "w").write(adb("logcat", "-d", "-s", "Gafas:V", "AudioEffect:V", "AndroidRuntime:E", "TextToSpeech:V"))
+    open("cierres.txt", "w").write(adb("logcat", "-d", "-b", "crash"))
 
 
 fallos = []
 atexit.register(guardar)  # También si la prueba se para a medias.
-print("Android", adb("shell", "getprop", "ro.build.version.release").strip())
-adb("logcat", "-c")
-print(adb("install", "-r", sys.argv[1]).strip())
-adb("shell", "pm", "grant", PAQUETE, "android.permission.POST_NOTIFICATIONS")
-adb("shell", "am", "start", "-W", "-n", PAQUETE + "/.Pantalla")
+print("Android", adb("shell", "getprop", "ro.build.version.release").strip(), adb("root").strip())
 time.sleep(3)
-comprobar("se abre", buscar("Bajar el sonido") is not None)
+adb("wait-for-device")
+adb("logcat", "-c")
+if len(sys.argv) > 2:
+    adb("install", sys.argv[2])
+    abrir()
+    adb("shell", "am", "force-stop", PAQUETE)
+comprobar("se instala encima de la anterior", "Success" in adb("install", "-r", sys.argv[1]))
+for p in ("POST_NOTIFICATIONS", "BLUETOOTH_CONNECT", "READ_CALENDAR"):
+    adb("shell", "pm", "grant", PAQUETE, "android.permission." + p)
+abrir()
+comprobar("se abre", buscar("App activada") is not None)
 comprobar("dice que no hay gafas", buscar("Las gafas no están conectadas") is not None)
-foto("1-inicio")
+foto("1-encender")
 antes = efectos()
-tocar("Bajar el sonido")
-comprobar("sin gafas, espera y no baja nada", registro()[-1:] == ["Esperando a las gafas"])
-tocar("Solo con las gafas")
-print("efectos antes y después:", antes, efectos())
-comprobar("método 1 aplicado", registro()[-1:] == ["Bajando el sonido 12 dB"] and efectos()["Dynamics Processing"] > antes["Dynamics Processing"])
-foto("2-bajando")
-tocar("Método 2")
-comprobar("método 2 aplicado", registro()[-1:] == ["Bajando el sonido 12 dB"] and efectos()["Equalizer"] > antes["Equalizer"])
-tocar("Método 3")
-comprobar("método 3 pide reabrir la música", registro()[-1:] == ["Cierra tu app de música y vuelve a abrirla"])
-adb("shell", "am", "broadcast", "-a", "android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION", "--ei", "android.media.extra.AUDIO_SESSION", "4242")
+tocar("App activada")
 time.sleep(2)
-print("método 3 con una sesión:", registro()[-1:])
-foto("3-metodos")
+comprobar("sin gafas, espera", "estado: Esperando a las gafas" in registro(), registro())
+tocar("Controles")
+tocar("Decir hora y batería")
+tocar("Preparar")
+foto("4-preparar")
+adb("shell", "cmd", "notification", "allow_listener", f"{PAQUETE}/{PAQUETE}.Avisos")
+time.sleep(2)
+mensaje("uno", "Ana", "textosecreto uno")
+time.sleep(2)
+comprobar("sin gafas no suena nada ni se toca el sonido", not pasos(registro()) and efectos() == antes, registro())
+
+# A partir de aquí, el altavoz del emulador hace de gafas.
+ajustar({"apps": ["com.android.shell"], "tiempo": True, "bateria": True}, soloGafas=False, ciudad="Madrid", activo=True)
+hay = any(x == "voz: lista" for x in esperar("voz: ", 15))
+print("voz instalada en este Android:", hay)
+comprobar("baja el sonido", any("12 dB más bajo" in x for x in registro()) and efectos()["Dynamics Processing"] > antes["Dynamics Processing"], registro())
+n = len(registro())
+tocar("Probar ahora")
+l = esperar("paso: reproducir", 80, n)
+print("al encender:", l)
+v, maximo = volumen()
+comprobar("acaba poniendo la música a su volumen", pasos(l)[-2:] == ["volumen de la música", "reproducir"] and v == round(maximo * .25), f"{v} de {maximo}")
+if hay:
+    comprobar("dice saludo, batería, mensajes y tiempo, en orden", pasos(l) == ["saludo", "batería del móvil", "aviso de mensajes", "mensaje", "tiempo", "volumen de la música", "reproducir"], pasos(l))
+    comprobar("la voz termina sola", "fin: dicho" in l and not any("sin respuesta" in x or "error" in x for x in l))
+    n = len(registro())
+    tocar("Probar ahora")
+    comprobar("no repite mensajes ya leídos", "mensaje" not in pasos(esperar("paso: reproducir", 60, n)))
+    ajustar({"mensajes": "momento"})
+    esperar("voz: ", 15, n)
+    time.sleep(2)
+    n = len(registro())
+    mensaje("dos", "Luis", "textosecreto dos")
+    comprobar("lee un mensaje al llegar", pasos(esperar("fin: ", 30, n)) == ["mensaje"], registro()[n:])
+comprobar("los mensajes no quedan en el registro", "textosecreto" not in adb("logcat", "-d", "-s", "Gafas:V"))
+
+tocar("Discreto")
+time.sleep(1)
+comprobar("cambia de perfil", any("Perfil Discreto, sonido 18 dB" in x for x in registro()) and volumen()[0] == round(maximo * .15), (registro()[-3:], volumen()))
+tocar("Sonido")
+foto("2-sonido")
+n = len(registro())
+tocar("Oír 1 kHz")
+comprobar("suenan los tonos", "tono" in pasos(registro()[n:]))
+tocar("Hacerlas pitar")
+comprobar("pita a todo volumen", volumen()[0] == maximo and buscar("Parar") is not None, volumen())
+foto("3-pitar")
+tocar("Parar")
+comprobar("al parar vuelve el volumen", volumen()[0] == round(maximo * .15), volumen())
+tocar("Método de sonido")
+tocar("Método 2")
+comprobar("método 2", efectos()["Equalizer"] > antes["Equalizer"])
+tocar("Método de sonido")
 tocar("Método 1")
+
+tocar("Controles")
+foto("5-controles")
+v = volumen()[0]
+tocar("Subir")
+sube = volumen()[0]
+tocar("Bajar")
+comprobar("sube y baja el volumen", sube == v + 1 and volumen()[0] == v, (v, sube, volumen()))
+tocar("Al pulsar dos veces encendido")
+foto("6-boton")
+tocar("Decir hora y batería")
+time.sleep(1)
+n = len(registro())
+r = adb("shell", "am", "start", "-W", "-a", "android.intent.action.VOICE_COMMAND", "-n", PAQUETE + "/.Orden")
+time.sleep(3)
+comprobar("responde al botón de asistente", "Error" not in r and (not hay or "información" in pasos(registro()[n:])), (r, registro()[n:]))
+
+ajustar(None, tope=20)
+time.sleep(2)
+adb("shell", "cmd", "media_session", "volume", "--stream", "3", "--set", "12")
+adb("shell", "media", "volume", "--stream", "3", "--set", "12")
+time.sleep(2)
+comprobar("no pasa del volumen máximo", volumen()[0] == round(maximo * .2), volumen())
 adb("shell", "input", "keyevent", "HOME")
 time.sleep(2)
 comprobar("sigue en segundo plano", "Servicio" in adb("shell", "dumpsys", "activity", "services", PAQUETE))
-adb("shell", "am", "start", "-W", "-n", PAQUETE + "/.Pantalla")
-for _ in range(3):
-    deslizar(bajar=False)
-tocar("Bajar el sonido")
-comprobar("al apagarlo se cierra y suelta el sonido", registro()[-1:] == ["Apagado"] and efectos() == antes)
-errores = [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if PAQUETE in l]
-comprobar("sin cierres inesperados", not errores)
-print("\n".join(errores[:20]), "\n".join(registro()), sep="\n")
+abrir()
+tocar("Al encender")
+tocar("App activada")
+time.sleep(2)
+comprobar("al apagarla suelta el sonido", registro()[-1:] == ["estado: Apagada"] and efectos() == antes, (registro()[-2:], efectos(), antes))
+cierres = [x for x in adb("logcat", "-d", "-b", "crash").splitlines() if "AndroidRuntime" in x]
+comprobar("sin cierres inesperados", PAQUETE not in "".join(cierres), "\n".join(cierres[:25]))
+print("RESULTADO:", "TODO BIEN" if not fallos else fallos)
 sys.exit(1 if fallos else 0)
