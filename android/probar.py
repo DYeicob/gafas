@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Prueba la app en un emulador ya arrancado: la usa como una persona y mira si Android tiene puesto el efecto."""
-import re, subprocess, sys, time, xml.etree.ElementTree as X
+import atexit, re, subprocess, sys, time, xml.etree.ElementTree as X
 
 PAQUETE = "io.github.dyeicob.gafas"
 
@@ -24,6 +24,13 @@ def buscar(texto):
     return next((n for n in nodos() if n.get("text", "").startswith(texto)), None)
 
 
+def deslizar(bajar=True):
+    ancho, alto = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+    a, b = int(alto * .75), int(alto * .3)
+    adb("shell", "input", "swipe", str(ancho // 2), str(a if bajar else b), str(ancho // 2), str(b if bajar else a), "400")
+    time.sleep(1)
+
+
 def tocar(texto):
     for _ in range(4):
         n = buscar(texto)
@@ -32,8 +39,7 @@ def tocar(texto):
             adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
             time.sleep(2)
             return
-        adb("shell", "input", "swipe", "300", "900", "300", "400")
-        time.sleep(1)
+        deslizar()
     raise SystemExit(f"no aparece: {texto}")
 
 
@@ -56,7 +62,13 @@ def comprobar(que, ok):
     fallos.append(que) if not ok else None
 
 
+def guardar():
+    open("registro.txt", "w").write(adb("logcat", "-d", "-s", "Gafas:V", "AudioEffect:V", "AndroidRuntime:E"))
+    open("audio.txt", "w").write(adb("shell", "dumpsys", "media.audio_flinger"))
+
+
 fallos = []
+atexit.register(guardar)  # También si la prueba se para a medias.
 print("Android", adb("shell", "getprop", "ro.build.version.release").strip())
 adb("logcat", "-c")
 print(adb("install", "-r", sys.argv[1]).strip())
@@ -86,13 +98,11 @@ adb("shell", "input", "keyevent", "HOME")
 time.sleep(2)
 comprobar("sigue en segundo plano", "Servicio" in adb("shell", "dumpsys", "activity", "services", PAQUETE))
 adb("shell", "am", "start", "-W", "-n", PAQUETE + "/.Pantalla")
-adb("shell", "input", "swipe", "300", "400", "300", "1100")
-time.sleep(1)
+for _ in range(3):
+    deslizar(bajar=False)
 tocar("Bajar el sonido")
 comprobar("al apagarlo se cierra y suelta el sonido", registro()[-1:] == ["Apagado"] and efectos() == antes)
 errores = [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if PAQUETE in l]
 comprobar("sin cierres inesperados", not errores)
 print("\n".join(errores[:20]), "\n".join(registro()), sep="\n")
-open("registro.txt", "w").write(adb("logcat", "-d", "-s", "Gafas:V", "AudioEffect:V", "AndroidRuntime:E"))
-open("audio.txt", "w").write(adb("shell", "dumpsys", "media.audio_flinger"))
 sys.exit(1 if fallos else 0)
