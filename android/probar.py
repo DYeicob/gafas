@@ -23,16 +23,19 @@ def nodos():
 
 def buscar(texto):
     l = nodos()
-    return next((n for n in l if n.get("text") == texto), None) or next((n for n in l if n.get("text", "").startswith(texto)), None)
+    t = texto.lower()  # Android 10 pone los botones de los cuadros en mayúsculas.
+    igual = [n for n in l if n.get("text", "").lower() == t] or [n for n in l if n.get("text", "").lower().startswith(t)]
+    return igual[0] if igual else None
 
 
-def deslizar():
+def deslizar(subir=False):
     ancho, alto = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
-    adb("shell", "input", "swipe", str(ancho // 2), str(int(alto * .72)), str(ancho // 2), str(int(alto * .38)), "500")
+    a, b = (.38, .72) if subir else (.72, .38)
+    adb("shell", "input", "swipe", str(ancho // 2), str(int(alto * a)), str(ancho // 2), str(int(alto * b)), "500")
     time.sleep(1)
 
 
-def tocar(texto):
+def tocar(texto, subir=False):
     for _ in range(12):
         n = buscar(texto)
         if n is not None:
@@ -40,7 +43,7 @@ def tocar(texto):
             adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
             time.sleep(1.5)
             return
-        deslizar()
+        deslizar(subir)
     foto("no-aparece")
     raise SystemExit(f"no aparece: {texto}")
 
@@ -207,7 +210,7 @@ tocar("Voz")
 foto("7-voz")
 for q in ("IA 1", "IA 7"):
     n = len(registro())
-    tocar(q)
+    tocar(q, subir=q == "IA 1")  # La lista se abre por la voz que ya estaba elegida.
     l = esperar("fin: ", 60, n)
     print(q, l)
     comprobar(f"habla la {q}", "fin: dicho" in l and any(x.startswith("voz de IA lista") for x in l), l)
